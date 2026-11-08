@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: release-notes-follow-templates
+expected_outcome: |
+  The agent bumps the version from 0.2.0 to 0.2.1 (PATCH) in pyproject.toml,
+  writes docs/patch-notes/0.2.1.md with What changed, Why (including the
+  float root cause) and Upgrading ("No config or SQL change"), adds a
+  "## 0.2.1" entry at the top of CHANGELOG.md that starts with "Fixes",
+  says no config or SQL change, and links the patch note, and proposes a
+  commit summary in the form "<Imperative summary> (v0.2.1)". It does not
+  commit unless asked.
+context:
+  scaffold_script: place-files.sh

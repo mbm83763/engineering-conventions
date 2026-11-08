@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: react-long-form-uses-sections
+expected_outcome: |
+  The 12-field form is split into titled sections on one page (company,
+  contact, address, terms), not a multi-step wizard, because no step depends
+  on another. The schema uses Zod 4 syntax (z.email(), z.object/z.strictObject,
+  error param) and lives in src/features/suppliers/schemas/. The form uses
+  React Hook Form with zodResolver, a visible FormLabel per field (no
+  placeholder-only labels), FormMessage errors beside each field, a
+  sentence-case submit button with a specific verb ("Create supplier"), and
+  Submit disabled until the form is dirty.

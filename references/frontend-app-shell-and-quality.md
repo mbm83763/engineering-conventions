@@ -1,0 +1,211 @@
+# Frontend: App Shell, Settings, Quality & Conventions
+
+Vite + React + TypeScript. Covers app shell, settings, loading states,
+notifications, the destructive-action confirmation pattern, landing page
+layout, testing, error boundaries, naming, responsive scope, and the
+full cross-cutting review checklist. For folder structure/data-layer see
+`frontend-data-layer.md`; for styling/motion/dnd-kit/tables see
+`frontend-ui-interaction.md`.
+
+## Table of contents
+11. [App Shell](#11-app-shell)
+12. [Settings](#12-settings)
+13. [Loading States](#13-loading-states)
+14. [Notifications](#14-notifications)
+15. [Destructive Actions & Confirmed Mutations](#15-destructive-actions--confirmed-mutations)
+16. [Landing Page](#16-landing-page)
+17. [Testing](#17-testing)
+18. [Error Boundaries](#18-error-boundaries)
+19. [Naming & File Conventions](#19-naming--file-conventions)
+20. [Responsive Scope](#20-responsive-scope)
+- [General Review Flags (Cross-Cutting)](#general-review-flags-cross-cutting)
+
+---
+
+## 11. App Shell
+
+- Persistent sidebar navigation + main content area, defined once in `app/AppShell.tsx` — routes render inside it
+- Sidebar footer: user avatar + name, pinned to bottom, opens a menu with **Settings** + **Sign Out**
+- Settings live in a single `SettingsSheet`/`SettingsPage`, not scattered
+
+## 12. Settings
+
+| Setting | Storage |
+|---|---|
+| Light/dark theme | `localStorage` + class on `<html>`, respects `prefers-color-scheme` as initial default, applied before hydration to avoid flash |
+| Color palette | Same persistence pattern; new palettes are additional CSS variable sets (styling section) |
+| Table row height (cozy/compact) | Persisted preference read by the shared `DataTable` shell — density variant via `cva`, not duplicated components |
+
+**Flag:** any of these three implemented as one-off local state that resets on refresh.
+
+## 13. Loading States
+
+Skeletons are mandatory for any data-dependent view — tables, cards, detail panels — matching the real layout's shape, co-located with what they mirror (`OrderRowSkeleton` next to `OrderRow`).
+
+**Flag:** bare spinners, blank space, or skeleton shapes that don't match loaded content (layout jump).
+
+## 14. Notifications
+
+Sonner only, for all toast notifications. Position: top-right or bottom-right — pick one project-wide and stay consistent.
+
+## 15. Destructive Actions & Confirmed Mutations
+
+Two different patterns depending on the action's reversibility/risk:
+
+| Action | Pattern |
+|---|---|
+| **Save** (create/plain edit, non-destructive) | **Sonner grace-period only** — no `AlertDialog`. Dirty-check gates the button (see Zod & RHF section in `frontend-data-layer.md`), then confirming fires a Sonner toast with a countdown (4–5s) and **Cancel**. Optimistic UI applies immediately |
+| **Update** (edits to existing records with downstream impact) | `AlertDialog` **+** Sonner grace period (two-stage, see below) |
+| **Delete** | `AlertDialog` **+** Sonner grace period (two-stage, see below) |
+
+**Two-stage pattern (Update / Delete):**
+
+1. **Confirmation** — `AlertDialog` asks for explicit intent before proceeding (shadcn `AlertDialog`, never browser `confirm()`)
+2. **Grace period** — on confirm, mutation does not fire immediately. A Sonner toast shows a countdown (4–5s) with **Cancel**. Optimistic UI applies immediately (e.g. row visually removed)
+3. **Commit** — countdown completes without cancel → mutation fires. Cancelled → toast dismisses, optimistic UI rolls back, mutation never sent
+
+**Single-stage pattern (Save):** skip step 1, go straight to the Sonner countdown on click.
+
+One shared `useConfirmedAction` hook drives all three, with `dialog` as an optional stage:
+
+```ts
+function useConfirmedAction() {
+  return function confirm({ dialogTitle, dialogDescription, toastLabel, seconds = 4, onConfirm, onCancel, skipDialog = false }: ConfirmedActionOptions) {
+    const startGracePeriod = () => {
+      const toastId = toast(toastLabel, {
+        duration: seconds * 1000,
+        action: { label: 'Cancel', onClick: () => { onCancel?.(); toast.dismiss(toastId); } },
+        onAutoClose: onConfirm,
+      });
+    };
+
+    if (skipDialog) {
+      startGracePeriod(); // Save
+      return;
+    }
+
+    openAlertDialog({ title: dialogTitle, description: dialogDescription, onConfirm: startGracePeriod }); // Update/Delete
+  };
+}
+```
+
+```ts
+// Save — Sonner only
+confirm({ toastLabel: 'Saving order...', skipDialog: true, onConfirm: () => saveOrder(data) });
+
+// Delete — AlertDialog + Sonner
+confirm({
+  dialogTitle: 'Delete this order?',
+  dialogDescription: 'This action cannot be undone after the grace period.',
+  toastLabel: 'Deleting order...',
+  onConfirm: () => deleteOrder(id),
+});
+```
+
+**Flags:**
+- `AlertDialog` used before a plain Save (adds friction to a non-destructive action)
+- Update/Delete mutation firing straight from `AlertDialog` confirm, skipping the Sonner grace period
+- Sonner countdown used on Update/Delete without the preceding `AlertDialog`
+- Countdown/dialog logic duplicated per feature instead of the shared hook
+- Optimistic UI applied only after countdown completes instead of at confirm-time
+- Missing rollback on cancel
+
+## 16. Landing Page
+
+Fixed two-column layout: hero text/messaging on the **left**, Microsoft SSO sign-in on the **right** — consistent across all projects. Deviation requires explicit design sign-off noted in the component.
+
+Sign-in uses `@azure/msal-browser` (`lib/auth/msal.ts`). MSAL's token cache in `sessionStorage` is the one allowed exception to the no-tokens-in-web-storage rule — the setup, the per-request `acquireTokenSilent` interceptor, and the limits of the exception are in `security-topics.md` §9.
+
+## 17. Testing
+
+Mirrors the backend's "every service method needs a unit test" stance, adapted per layer.
+
+| Layer | What's tested | Tooling / notes |
+|---|---|---|
+| **Hooks** (`useOrders`, `useCreateOrder`) | Query/mutation behavior — success, error, cache invalidation — with a mocked API layer (MSW preferred over mocking the axios instance directly) | Vitest + `@testing-library/react`'s `renderHook` |
+| **Presentational components** | Render from props, snapshot-free assertion on visible output and interaction callbacks fired | Vitest + React Testing Library, no `QueryClientProvider` needed (that's the point of the layering) |
+| **Containers** | Thin — usually not unit tested in isolation beyond "does it call the right hook and pass props through"; heavier coverage via integration tests instead | |
+| **Schemas** (Zod) | Valid input passes, invalid input fails with the expected `.refine` message | Plain Vitest, no rendering |
+| **Utils/lib** (`cn`, `fetchJson`, `useConfirmedAction`) | Full coverage — these are shared across every feature, bugs here are systemic | |
+| **E2E** | Critical flows only (sign-in, create/edit/delete a record, table filter+paginate) | Playwright, run against a real or mocked backend depending on CI stage |
+| **Accessibility** | Each E2E critical flow's key screens scanned for WCAG 2.2 AA violations; JSX linted for a11y | `@axe-core/playwright` inside the E2E specs (fail on serious/critical), `eslint-plugin-jsx-a11y` in lint — see `frontend-ux.md` §27 |
+
+**Flags:**
+- A custom hook with fetch/mutation logic and no test
+- Response schema with no invalid-input test case
+- Shared `lib/` utility (used by 3+ features) without coverage
+- Snapshot tests used as a substitute for asserting actual behavior
+
+## 18. Error Boundaries
+
+Both route-level and feature-level — not just Query's `isError` state, which only covers data-fetch failures, not render-time crashes.
+
+| Level | Scope | Behavior |
+|---|---|---|
+| **Route-level** | The route's `ErrorBoundary` in the React Router data-mode config (`frontend-data-layer.md` §2), set on each route or inherited from a parent route | Catches unhandled render errors anywhere in that route; shows a full-page fallback with a "Reload" action, logs to error tracking |
+| **Feature-level** | Wraps risky/isolated subtrees within a page (e.g. a chart, a third-party embed, a complex table) that shouldn't take down the whole page if they crash | Shows a localized fallback (`"Couldn't load this section"` + retry), rest of the page stays interactive |
+
+Query-level `isError` (see TanStack Query section in `frontend-data-layer.md`) handles *expected* failures (4xx/5xx, validation). Error boundaries handle *unexpected* ones (a bug in render logic, a third-party library throwing). Both are required — one doesn't substitute for the other.
+
+**Flags:**
+- A route with no error boundary — an unhandled render error blanks the whole app instead of just that route
+- A single top-level boundary wrapping the entire app with no route/feature granularity (any crash anywhere kills the whole session)
+- Query errors handled only via a boundary instead of `isError`/`onError` (loses the ability to show inline retry UI)
+
+## 19. Naming & File Conventions
+
+| Item | Convention |
+|---|---|
+| Components | `PascalCase.tsx` (`OrderRow.tsx`, `DataTable.tsx`) |
+| Hooks | `useCamelCase.ts` (`useOrders.ts`, `useConfirmedAction.ts`) |
+| Schemas | `kebab-case.schema.ts` or `resource.schema.ts` (`order.schema.ts`) |
+| Utils/lib files | `camelCase.ts` (`fetchJson.ts`, `cn.ts`) |
+| Barrel exports (`index.ts`) | **Allowed** — each feature folder and `components/shared/` may export via `index.ts` for cleaner imports; keep barrels shallow (re-export only, no logic) to avoid circular-import footguns |
+| Test files | Co-located, `ComponentName.test.tsx` / `useHookName.test.ts`, next to the file under test |
+
+**Flags:**
+- A hook not prefixed with `use`
+- A component file not in `PascalCase`
+- Logic (not just re-exports) written inside a barrel `index.ts`
+- Deeply nested barrel chains (barrel importing another barrel importing another) that make circular imports hard to trace
+
+## 20. Responsive Scope
+
+Supported range: **tablet to full-size monitor**. Mobile viewport support is explicitly out of scope — no mobile-first breakpoints, no mobile nav drawer/hamburger pattern, no touch-specific interaction fallbacks.
+
+- Sidebar (section 11) stays persistent/visible at all supported widths — no collapse-to-icon-only or off-canvas sheet behavior is required by default
+- Tailwind breakpoints used: `md:` and up as the practical floor; `sm:`/base mobile styles aren't a design target and shouldn't be built out speculatively
+- If a project later needs mobile support, that's a scope change requiring explicit sign-off — not something to build "just in case" by default
+
+**Flag:** time spent building mobile-specific layouts/components when not explicitly scoped in for that project.
+
+---
+
+## General Review Flags (Cross-Cutting)
+
+- `any` anywhere, including implicit
+- Business logic in a presentational component or a route component
+- Server data stored in Zustand
+- Query hooks called outside `hooks/` files
+- API responses not validated through Zod at the fetch boundary
+- Form submit enabled without a dirty-state check
+- Update/Delete with no `AlertDialog` + grace-period pattern; Save gated behind an unnecessary `AlertDialog`
+- Row selection state kept in Zustand instead of local state / URL params
+- Missing skeleton states on data-dependent views
+- Hardcoded colors instead of design tokens
+- `interface` used for component props instead of `type`
+- TS `enum` instead of `as const` pattern
+- Table state persisted in local state instead of URL params
+- dnd-kit reorder not synced to server when the domain model has an `order`/`position` field
+- Route without an error boundary
+- Mobile-specific layout work on a project scoped tablet-and-up only
+- More than one primary (`default`) button competing in a region, or more than 3 visible toolbar actions with no overflow
+- Field errors shown only in a toast, placeholders used as labels, or status shown by colour alone
+- Blank/"No data" empty states, icon-only buttons with no tooltip, or targets under 24 × 24 px
+- A flow that ends with no confirmation or landing spot, or an error state with no recovery action
+- Missing visible focus indicator, text/token contrast below 4.5:1 (3:1 for large text and UI borders), or a `<div onClick>` standing in for a button
+- `<img>` without dimensions, eagerly-bundled routes, or animated `width`/`height` instead of `transform`/`layout`
+- Arbitrary font sizes or body text below 16px; no recorded visual direction (`frontend-ui-interaction.md` §7)
+- `font-mono` on text people don't copy, or a repeated card with a status-colored surface, inline action icons, or no latest change (`frontend-ui-interaction.md` §7)
+- Any other UX, accessibility or performance flag in `frontend-ux.md` §21–29
+- Any frontend security flag in `security-topics.md` §9 (unsanitized `dangerouslySetInnerHTML`, secrets in `VITE_*`, tokens in web storage, missing CSRF on cookie auth, unchecked redirect params)

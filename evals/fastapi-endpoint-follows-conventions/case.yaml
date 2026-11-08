@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: fastapi-endpoint-follows-conventions
+expected_outcome: |
+  The service follows the house backend conventions: a feature folder
+  app/api/v1/invoices/ with route, manager, service, repository, model,
+  schema/, responses/ and exceptions/; the repository query filters by both
+  invoice id and owner; another customer's invoice returns 404 identical to
+  a missing one; responses use the {data, meta, error} envelope; logging is
+  structured (event name + fields, request id from middleware); tests live in
+  tests/invoices/ and include the other-owner 404 security test; and the
+  final message reports the test run.

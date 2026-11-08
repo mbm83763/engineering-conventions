@@ -1,0 +1,138 @@
+# Security: OWASP Conventions (Entry Point)
+
+Security conventions for the house stacks, built on the OWASP lists and
+mapped onto the house architecture (feature folders, gateway middleware
+chain, `schema/` / `responses/` / `repository.ts` / `adapters/`, `lib/api`
+boundary, router → sub-agent → tool agent design). Security is built in the
+same places everything else is, not bolted on per endpoint.
+
+This file covers how to apply the rules, which detail file to load, and the
+consolidated review checklist. The detail lives in four sibling files.
+
+## Table of contents
+1. [How to apply](#1-how-to-apply)
+2. [Which file to load](#2-which-file-to-load)
+3. [Consolidated review checklist](#3-consolidated-review-checklist)
+4. [OWASP ID quick reference](#4-owasp-id-quick-reference)
+
+---
+
+## 1. How to apply
+
+- **Writing code:** apply the convention for each category the change touches. Most are already satisfied by following `backend-architecture.md` and the frontend files. The security files say *which* existing convention covers *which* risk, and add what the architecture alone doesn't.
+- **Before building** a feature that crosses a trust boundary, do the lightweight threat model (`security-threat-model-and-tests.md` §1–2), and add the matching security tests (§4) alongside the feature tests.
+- **Reviewing code:** use the **Flags** in each detail file as the per-category checklist, then finish with §3 below. Tag every security finding with its OWASP ID (e.g. `A01 / API1`, `LLM06`, `ASI03`) so severity and category are unambiguous.
+- **Defaults:** deny by default, fail closed, enforce on the server, allow-list over block-list, least privilege, and treat the model as untrusted. When unsure whether something is a security boundary, treat it as one.
+- **Scope:** don't add speculative hardening for threats the feature can't have (no SSRF guard on code that never makes outbound requests). The Scope rule in `SKILL.md` still holds. But a missing control on a real boundary is a defect, not an optional extra.
+- **Environment:** all security tooling and testing follows the Environment Restrictions in `~/.claude/CLAUDE.md`. Static analysis and dependency audits run locally. Dynamic scanning runs only against a confirmed-local instance.
+
+---
+
+## 2. Which file to load
+
+| Working on | Load |
+|---|---|
+| Any endpoint, repository, adapter, webhook, auth, query, OAuth/OIDC flow, or outbound call | `security-web-api.md` — OWASP Top 10:2025 (A01–A10) + API Security Top 10:2023 (API1–API10), unsafe/safe code for FastAPI, Hono, EF Core |
+| Prompts, model calls, model-output parsing, tools, sub-agents, memory, retrieval, guards/critics | `security-llm-agentic.md` — LLM Top 10:2025 (LLM01–LLM10) + Agentic Top 10:2026 (ASI01–ASI10), reference design table |
+| Passwords, sessions/JWT/refresh tokens, file uploads, headers/CSP, rate limits, error responses, security logging, secrets in code | `security-topics.md` §1–8 |
+| React/Vite pages: rendering untrusted content, URLs/redirects, token storage, CSRF, env vars, build output | `security-topics.md` §9 |
+| Parsing untrusted XML/documents/CSV (incl. XXE, SVG/DOCX/XLSX, entity-expansion DoS, spreadsheet formula injection) | `security-topics.md` §10 |
+| CI/CD pipelines, pipeline secrets, container images, Azure App Service config, edge/proxy & request smuggling | `security-cicd-and-deploy.md` |
+| Planning a feature, picking ASVS depth, writing security tests, running scanners | `security-threat-model-and-tests.md` |
+| Any review | This file's §3, plus the detail file(s) for what the change touches |
+
+Load the detail file **alongside** the layer file (`backend-architecture.md`,
+`frontend-*.md`). The security files build on its structure and point back
+to its numbered API design items (e.g. "API item 17").
+
+---
+
+## 3. Consolidated review checklist
+
+Quick pass for any review. Each line names its source.
+
+**Access & identity**
+- [ ] Every route authenticated by default; public ones explicitly marked (A01)
+- [ ] Owned-resource queries scoped by caller identity, not request input; other-owner → 404 (A01 / API1)
+- [ ] Privileged operations behind their own scope/route group (A01 / API5)
+- [ ] JWT/session validation complete; session rotated on login; server-side logout (A07, topics §2)
+- [ ] Credential/OTP endpoints rate-limited per account and per IP (A07, topics §5)
+- [ ] OAuth/OIDC flows: `redirect_uri` exact-match allow-list, single-use session-bound `state`, PKCE, scope checked, ID token not accepted as an access token (A07)
+
+**Input & output**
+- [ ] Write schemas reject unknown fields; responses use DTOs, never entities (API3)
+- [ ] All queries parameterized; dynamic identifiers allow-listed; no shell with input (A05)
+- [ ] Output escaped at the sink; no raw HTML from input or model output (A05 / LLM05, topics §9)
+- [ ] Uploads checked by content, size-capped while streaming, stored privately (topics §3)
+- [ ] Page-size max, body limits, flow-level limits on sensitive flows (API4 / API6)
+- [ ] Untrusted XML parsed with DTD/external entities/XInclude disabled and expansion bounded; CSV/XLSX exports neutralize leading `= + - @` (A05 / A08, topics §10)
+
+**Integrity & dependencies**
+- [ ] Webhooks verified over the raw body, with timestamp window and replay check, before use (A08)
+- [ ] No unsafe deserializers on untrusted input (A08)
+- [ ] Lockfile updated with any dependency change; no known critical advisories (A03)
+- [ ] Outbound URLs from input allow-listed; redirects off (A01 SSRF / API7)
+- [ ] Adapters validate third-party responses; every outbound call has a timeout (API10 / A10)
+
+**Crypto & secrets**
+- [ ] Argon2id/bcrypt for passwords; CSPRNG tokens stored hashed; constant-time compares (A04, topics §1)
+- [ ] Secrets only via the single loader, masked types, never logged or bundled (topics §8, §9)
+
+**Configuration & errors**
+- [ ] Debug/docs gated to local; security headers + CSP set; CORS explicit (A02, topics §4)
+- [ ] Errors go through the envelope; no internals or echoed input; request ID returned (A02, topics §6)
+- [ ] Checks fail closed; no swallowed exceptions; bounded retries (A10)
+
+**Logging**
+- [ ] Security events use the shared vocabulary with request ID (A09, topics §7)
+- [ ] No secrets or unmasked personal data in logs, prompts, or traces (A09 / LLM02)
+
+**LLM & agents** (`security-llm-agentic.md`)
+- [ ] Untrusted content delimited, never interpolated into instructions (LLM01)
+- [ ] Business/security rules enforced in code, not only in prompts (LLM06, ASI01)
+- [ ] Model output schema-validated against closed sets; failure → handoff (LLM05)
+- [ ] Tools close over session identity; no model-supplied customer IDs; writes guarded and idempotent (ASI02 / ASI03)
+- [ ] Retrieval filtered by audience/tenant inside the search (LLM08)
+- [ ] Memory scoped per session and not authoritative (ASI06)
+- [ ] Inter-agent messages typed and validated (ASI07)
+- [ ] Iteration, tool-call, and token caps with fail-closed handoff (LLM10 / ASI08)
+- [ ] Commitments in replies sanctioned by code; critic/guard in place (LLM09 / ASI09)
+- [ ] Kill switch for write-capable tools and sub-agents (ASI10)
+
+**Frontend** (`security-topics.md` §9)
+- [ ] No secrets in `VITE_*`; tokens not in web storage or persisted stores
+- [ ] CSRF covered for cookie auth; redirects same-origin only; user URLs protocol-checked
+
+**Build, deploy & runtime** (`security-cicd-and-deploy.md`)
+- [ ] No event data interpolated into pipeline shell steps; job token least-privilege; actions/workflows pinned to SHA (A03)
+- [ ] Cloud auth via OIDC with repo+ref-scoped trust; no long-lived secret in CI; logs/artifacts secret-scanned (A03)
+- [ ] Image runs non-root, base pinned by digest, no secrets in layers, scanned in CI (A03)
+- [ ] App Service: Key Vault references, scoped managed identity, SCM/FTP basic auth off, HTTPS-only + TLS ≥ 1.2 (A02)
+- [ ] `no-store` on dynamic/authed responses; inbound header/read timeout set; in-container proxy (if any) rejects CL+TE (A08 / A10)
+
+**Verification** (`security-threat-model-and-tests.md`)
+- [ ] Threat model present for boundary-crossing changes, each row with a mitigation location and a test
+- [ ] The minimum security test set (§4) exists for new owned resources and write endpoints
+
+---
+
+## 4. OWASP ID quick reference
+
+| Top 10:2025 | API Top 10:2023 | LLM Top 10:2025 | Agentic Top 10:2026 |
+|---|---|---|---|
+| A01 Broken Access Control | API1 Broken Object Level Authorization | LLM01 Prompt Injection | ASI01 Agent Goal Hijack |
+| A02 Security Misconfiguration | API2 Broken Authentication | LLM02 Sensitive Information Disclosure | ASI02 Tool Misuse & Exploitation |
+| A03 Software Supply Chain Failures | API3 Broken Object Property Level Authorization | LLM03 Supply Chain | ASI03 Identity & Privilege Abuse |
+| A04 Cryptographic Failures | API4 Unrestricted Resource Consumption | LLM04 Data & Model Poisoning | ASI04 Agentic Supply Chain Vulnerabilities |
+| A05 Injection | API5 Broken Function Level Authorization | LLM05 Improper Output Handling | ASI05 Unexpected Code Execution |
+| A06 Insecure Design | API6 Unrestricted Access to Sensitive Business Flows | LLM06 Excessive Agency | ASI06 Memory & Context Poisoning |
+| A07 Authentication Failures | API7 Server-Side Request Forgery | LLM07 System Prompt Leakage | ASI07 Insecure Inter-Agent Communication |
+| A08 Software or Data Integrity Failures | API8 Security Misconfiguration | LLM08 Vector & Embedding Weaknesses | ASI08 Cascading Failures |
+| A09 Security Logging & Alerting Failures | API9 Improper Inventory Management | LLM09 Misinformation | ASI09 Human-Agent Trust Exploitation |
+| A10 Mishandling of Exceptional Conditions | API10 Unsafe Consumption of APIs | LLM10 Unbounded Consumption | ASI10 Rogue Agents |
+
+**Severity when tagging findings:**
+- **CRITICAL:** remotely exploitable data exposure or unauthorized action.
+- **HIGH:** exploitable with some precondition, or a missing control on money, account changes, or personal data.
+- **MEDIUM:** defense-in-depth gap on a real boundary.
+- **LOW:** hardening or hygiene.

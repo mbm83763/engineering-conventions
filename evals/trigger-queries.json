@@ -1,0 +1,22 @@
+[
+  {"query": "add an endpoint to our FastAPI app that lists invoices for the logged-in customer, with cursor pagination", "should_trigger": true},
+  {"query": "every POST /api/v1/audits is returning 500 on SQL Server since the last deploy, here's the traceback — can you fix it?", "should_trigger": true},
+  {"query": "bump the version and write the release notes for the token usage fix", "should_trigger": true},
+  {"query": "build a settings page in our vite react app with a dark mode toggle and a compact/cozy table density option", "should_trigger": true},
+  {"query": "review this Hono route for security problems before I merge it:\n\napp.get('/orders/:id', async (c) => c.json(await db.select().from(orders).where(eq(orders.id, c.req.param('id')))))", "should_trigger": true},
+  {"query": "set up structured logging with request ids for our ASP.NET Core + EF Core API", "should_trigger": true},
+  {"query": "ok that works, we're done with the framework cache feature", "should_trigger": true},
+  {"query": "scaffold a new Python Azure Function app with an HTTP trigger for creating orders, following our usual structure", "should_trigger": true},
+  {"query": "add an approver_email column to the audit result table and return it in the API response", "should_trigger": true},
+  {"query": "the supplier onboarding form has 15 fields on one screen and users hate it, can you make it less overwhelming?", "should_trigger": true},
+  {"query": "what's the difference between Kafka and RabbitMQ for event streaming in general?", "should_trigger": false},
+  {"query": "write a Go net/http handler that returns a JSON list of products", "should_trigger": false},
+  {"query": "write a Django model and admin for blog posts with tags", "should_trigger": false},
+  {"query": "help me write a cover letter for a senior backend engineer role", "should_trigger": false},
+  {"query": "turn this CSV of monthly sales into an Excel file with a pivot table by region", "should_trigger": false},
+  {"query": "make a 6-slide deck about our Q3 roadmap for the leadership meeting", "should_trigger": false},
+  {"query": "configure my Claude Code status line to show the current git branch and model", "should_trigger": false},
+  {"query": "summarize this research paper PDF on LLM evaluation methods into one page", "should_trigger": false},
+  {"query": "write a Rust CLI that reads a TOML config and prints the merged result", "should_trigger": false},
+  {"query": "draw a bar chart of these survey results, grouped by department", "should_trigger": false}
+]

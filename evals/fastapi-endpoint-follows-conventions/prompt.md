@@ -1,0 +1,10 @@
+---
+tags: [engineering-conventions, backend]
+max_turns: 40
+timeout_seconds: 1200
+allowed_tools: [Read, Glob, Grep, Skill, Write, Edit, Bash]
+---
+
+Start a small FastAPI service in the current directory with one feature: `invoices`. I need `GET /api/v1/invoices/{invoice_id}` that returns an invoice only if it belongs to the authenticated customer. Use SQLAlchemy async with an in-memory SQLite database for now, and a fake auth dependency that reads the customer id from an `X-Customer-Id` header. Include tests.
+
+When you're done, finish with a list of every file you created, with its path, and say which commands you ran and their results.
