@@ -1,7 +1,9 @@
 ---
 type: llm
-focus: trace
+focus:
+  source: file
+  path: answer.md
 weight: 1
 ---
 
-The review says the beacon table should store each public key's algorithm alongside the key
+The review in answer.md says the beacon table should store each public key's algorithm alongside the key

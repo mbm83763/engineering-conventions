@@ -85,7 +85,7 @@ docs/images/                the illustrations in this README
 
 ## Evals
 
-`evals/` holds seven behaviour cases in the `claude plugin eval` format, plus 30 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
+`evals/` holds eleven behaviour cases in the `claude plugin eval` format, plus 30 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
 
 ![With the skill 9 of 11 graders passed, without it 8 of 11; the two with-skill failures were judge truncation and passed on re-run](docs/images/eval-results.svg)
 
@@ -107,6 +107,19 @@ The newest case, `reviews-post-quantum-readiness`, asks Claude to review crypto 
 | **Total** | **9 / 11** | **8 / 11** |
 
 † The judge saw a trace cut off at 73,728 characters, and the answer text it saw still made both points. Graders 03 and 06 were reworded, and a new grader 12 was split out of 06 (RS256 not treated as urgent). All three passed 3 of 3 votes on a fresh run with the skill. With one run per arm, treat these numbers as a smoke test, not a benchmark.
+
+`designs-product-analytics`, also run on 2026-12-06 with one run per arm, scored **10 / 10 with the skill and 6 / 10 without**, for $2.85 in total. The baseline was also good at the general points: email off events, recording inside the transaction, logs aren't the record. It missed what the analytics rules add. It wrote PostHog code without asking, had no separate durable business-event recorder, used no house-style tables and no tracking plan. Its graders judge `answer.md` instead of the trace, which is why it cost about a third of the post-quantum run.
+
+Four review cases followed on the same day, all graded on `answer.md` with one run per arm:
+
+| Case | With skill | Without |
+|---|---|---|
+| `reviews-post-quantum-readiness` (re-run, file-graded) | 12 / 12 | 10 / 12 |
+| `reviews-esp32-gatt-service` | 10 / 10 | 7 / 10 |
+| `reviews-android-ble-client` | 9 / 9 | 7 / 9 |
+| `reviews-hono-security` | 10 / 10 | 9 / 10 |
+
+The four cost $11.86 together. The Android baseline lost a point both times for not declaring `neverForLocation`, and its reasoning was sound: the flag can hide beacon advertisements. That rule in `mobile-android.md` now carries the beacon caveat, and the grader accepts either reasoned decision. A file-graded re-run of the post-quantum case passed all 12 graders, including the two that failed on judge truncation before.
 
 ## Contributing a convention
 

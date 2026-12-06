@@ -1,0 +1,30 @@
+schema_version: "1.1"
+name: reviews-android-ble-client
+expected_outcome: |
+  The review applies references/mobile-android.md.
+
+  GATT handling:
+  - It flags the GATT operations issued back to back (discover, MTU,
+    notification, descriptor write) and replaces them with one serialized
+    queue that waits for each callback.
+  - It adds timeouts to the GATT callbacks.
+  - It closes the connection with disconnect() and close() on every path.
+  - It replaces autoConnect = true with false for a user-initiated
+    connection.
+
+  Advertising and check-in:
+  - It says advertisement data is not proof of presence and proposes a
+    server-verified challenge-response.
+  - It filters the scan and stops it when the screen isn't visible.
+
+  Credentials and permissions:
+  - It moves the token out of plain SharedPreferences into Keystore-backed
+    encrypted storage.
+  - It stops logging the token.
+  - It makes a reasoned neverForLocation decision: declare it (and test,
+    since beacon advertisements can be filtered) or keep location with a
+    reason. It limits the legacy ACCESS_FINE_LOCATION request to API 30 and
+    below.
+
+  It does not call the CCCD descriptor write (enabling notifications) wrong
+  in itself.
