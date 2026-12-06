@@ -41,7 +41,7 @@ these areas — don't wait to be reminded.
      - Debugging — a bug report, failing or flaky test, error, wrong result, "it's broken" → `references/debugging.md`, before changing any code
      - Project setup, linters, formatters, type checkers, settings/env vars, feature flags → `references/tooling-and-config.md`
      - Branch names, commit messages, PR descriptions, patch notes, changelog entries → `references/git-and-release.md`
-     - Product analytics, event tracking, backend business events, funnels, process mining → the **product-analytics** skill, **if it's installed** (`~/.claude/skills/product-analytics/`). If it isn't, say so, and log backend business events per `references/backend-logging.md`. Either way, this skill still governs layering, database, logging and security for that work
+     - Product analytics, event tracking, backend business events, funnels, process mining → the **product-analytics** skill (`~/.claude/skills/product-analytics/`) **plus** `references/product-analytics-house.md`, which places its pieces in the house layout (`core/analytics`, `core/events`, outbox tables, logs versus business events). This skill still governs layering, database, logging and security for that work. If the product-analytics skill isn't installed, say so
      - Security in any layer (auth, access control, input/output, crypto, secrets in code, webhooks, uploads, dependencies, LLM prompts/tools/agents, or any security review) → start at `references/security-owasp.md`, which routes to:
        - Endpoints, queries, auth, adapters, webhooks → `references/security-web-api.md`
        - Prompts, model calls, tools, sub-agents, memory, retrieval → `references/security-llm-agentic.md`
@@ -65,7 +65,7 @@ unambiguous only within its group. When a reference names no file, use this map:
 | | `frontend-app-shell-and-quality.md` | §11–20 |
 | | `frontend-ux.md` | §21–29 |
 | Backend architecture | `backend-architecture.md` | named sections; "API item N" = the 20 API design conventions |
-| Own numbering (§1 upward, per file) | `backend-function-apps.md`, `backend-database.md`, `backend-logging.md`, `mobile-android.md`, `firmware-esp-idf.md`, `debugging.md`, `tooling-and-config.md`, `git-and-release.md`, `security-owasp.md`, `security-llm-agentic.md`, `security-topics.md`, `security-cicd-and-deploy.md`, `security-threat-model-and-tests.md` | Always cited with the file name |
+| Own numbering (§1 upward, per file) | `backend-function-apps.md`, `backend-database.md`, `backend-logging.md`, `mobile-android.md`, `firmware-esp-idf.md`, `debugging.md`, `tooling-and-config.md`, `git-and-release.md`, `security-owasp.md`, `security-llm-agentic.md`, `security-topics.md`, `security-cicd-and-deploy.md`, `security-threat-model-and-tests.md`, `product-analytics-house.md` | Always cited with the file name |
 | OWASP categories | `security-web-api.md` | A01–A10, API1–API10 |
 | | `mobile-android.md` §11 | M1–M10 (Mobile Top 10:2024) |
 | | `firmware-esp-idf.md` §11 | I1–I10 (IoT Top 10:2018) |

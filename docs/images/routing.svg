@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-labelledby="title desc">
   <title id="title">How the engineering-conventions skill routes work</title>
-  <desc id="desc">Eight kinds of task on the left connect to SKILL.md in the middle, which loads one group of reference files on the right: backend, frontend, mobile, firmware, any-stack, or security. Five rules at the bottom apply to every task.</desc>
+  <desc id="desc">Eight kinds of task on the left connect to SKILL.md in the middle, which loads one group of reference files on the right: backend, frontend, mobile, firmware, any-stack, or security (plus the product-analytics companion). Five rules at the bottom apply to every task.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
@@ -49,8 +49,8 @@
     <path d="M484 296 C 522 296, 522 210, 560 210"/>
     <path d="M484 296 C 522 296, 522 275, 560 275"/>
     <path d="M484 296 C 522 296, 522 333, 560 333"/>
-    <path d="M484 296 C 522 296, 522 391, 560 391"/>
-    <path d="M484 296 C 522 296, 522 449, 560 449"/>
+    <path d="M484 296 C 522 296, 522 398, 560 398"/>
+    <path d="M484 296 C 522 296, 522 463, 560 463"/>
   </g>
 
   <!-- tasks -->
@@ -118,15 +118,16 @@
   <text class="t1" x="590" y="328.5" font-size="13" font-weight="700">Firmware</text>
   <text class="t2 mono" x="578" y="348" font-size="12">firmware-esp-idf</text>
 
-  <rect class="panel" x="560" y="366" width="368" height="50" rx="8"/>
+  <rect class="panel" x="560" y="366" width="368" height="64" rx="8"/>
   <circle class="g-any" cx="578" cy="382" r="5"/>
   <text class="t1" x="590" y="386.5" font-size="13" font-weight="700">Any stack</text>
   <text class="t2 mono" x="578" y="406" font-size="12">debugging · tooling-and-config · git-and-release</text>
+  <text class="t2 mono" x="578" y="422" font-size="12">product-analytics-house (+ product-analytics skill)</text>
 
-  <rect class="panel" x="560" y="424" width="368" height="50" rx="8"/>
-  <circle class="g-sec" cx="578" cy="440" r="5"/>
-  <text class="t1" x="590" y="444.5" font-size="13" font-weight="700">Security</text>
-  <text class="t2 mono" x="578" y="464" font-size="12">security-owasp → seven detail files</text>
+  <rect class="panel" x="560" y="438" width="368" height="50" rx="8"/>
+  <circle class="g-sec" cx="578" cy="454" r="5"/>
+  <text class="t1" x="590" y="458.5" font-size="13" font-weight="700">Security</text>
+  <text class="t2 mono" x="578" y="478" font-size="12">security-owasp → seven detail files</text>
 
   <!-- always-apply rules -->
   <text class="t2" x="32" y="518" font-size="11" font-weight="700" letter-spacing="1">ALWAYS APPLY, ON EVERY TASK</text>

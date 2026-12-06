@@ -62,6 +62,8 @@ Then copy the **Environment Restrictions** section of [`global/CLAUDE.md`](globa
 
 To update, pull the repo. Claude Code reads the skill fresh at the start of each session.
 
+**Companion skill: product-analytics.** Analytics work (tracking plans, frontend events, backend business events, the outbox, process mining) is covered by a separate, provider-neutral `product-analytics` skill in `~/.claude/skills/product-analytics/`. When it's installed, this skill routes analytics tasks to it and adds [`references/product-analytics-house.md`](references/product-analytics-house.md). That file says where its pieces live in the house layout, gives the business-event tables in house database style, and separates log events from business events. Without the companion skill, Claude says it's missing instead of improvising an analytics design.
+
 ## Layout
 
 ```
@@ -74,6 +76,7 @@ references/                 one file per area; loaded only when the task needs i
   firmware-esp-idf.md       ESP-IDF, NVS, Secure Boot, GATT, OWASP IoT Top 10
   security-*.md             OWASP entry point and detail files (see above)
   debugging.md, tooling-and-config.md, git-and-release.md
+  product-analytics-house.md  where the product-analytics skill's pieces go in the house stack
 evals/                      behaviour cases and trigger queries
 docs/images/                the illustrations in this README
 ```
