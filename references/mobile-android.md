@@ -88,18 +88,68 @@ app/src/androidTest/          # Compose UI + instrumented tests
 - **No sensitive data in** logs, screenshots of sensitive screens (`FLAG_SECURE` on screens showing credentials or reset codes), the clipboard (mark copied codes sensitive: `ClipDescription.EXTRA_IS_SENSITIVE`), notifications, or backups: `android:allowBackup="false"` or `dataExtractionRules` excluding the token store.
 - **Biometric unlock** (if used) gates a Keystore key with `setUserAuthenticationRequired(true)`; a `BiometricPrompt` result alone, with no key behind it, is not authentication.
 
+```kotlin
+// core/auth/TokenStore.kt — DataStore holds only ciphertext; the Tink keyset is wrapped by a Keystore key
+class TokenStore @Inject constructor(@ApplicationContext context: Context) {
+    private val store = context.tokenDataStore                    // preferencesDataStore("tokens")
+    private val aead: Aead = run {
+        AeadConfig.register()
+        AndroidKeysetManager.Builder()
+            .withSharedPref(context, "token_keyset", "token_keyset_prefs") // the encrypted keyset, not tokens
+            .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
+            .withMasterKeyUri("android-keystore://token_store_master")
+            .build().keysetHandle
+            .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
+    }
+
+    suspend fun saveRefreshToken(token: String) =
+        store.edit { it[REFRESH] = aead.encrypt(token.encodeToByteArray(), AAD) }
+
+    // A decrypt failure (e.g. restored onto a device without the Keystore key) means "logged out", not a crash
+    suspend fun refreshToken(): String? = store.data.first()[REFRESH]
+        ?.let { runCatching { aead.decrypt(it, AAD).decodeToString() }.getOrNull() }
+
+    suspend fun clear() = store.edit { it.clear() }
+
+    private companion object {
+        val REFRESH = byteArrayPreferencesKey("refresh_token")
+        val AAD = "refresh_token".encodeToByteArray()             // binds the ciphertext to its slot
+    }
+}
+```
+
 ## 5. Network security
 
-- **HTTPS only:** `network_security_config.xml` with `cleartextTrafficPermitted="false"` in the base config; a `debug-overrides` block may allow a local dev host (e.g. `10.0.2.2`) and user CAs — **debug builds only**.
+- **HTTPS only:** `network_security_config.xml` with `cleartextTrafficPermitted="false"` in the base config. User CAs go in a `debug-overrides` block (debuggable builds only). Cleartext to a local dev host (e.g. `10.0.2.2`) needs a `domain-config`, which `debug-overrides` can't hold, so it lives in a copy of the file in the `src/debug` source set and never reaches release.
 - **No custom `TrustManager`/`HostnameVerifier`** that accepts everything, in any build type.
 - **TLS versions and groups come from the platform.** Don't restrict OkHttp's `ConnectionSpec` to TLS 1.2 or to a custom cipher list. The platform provider (Conscrypt, updated through Play system updates) brings TLS 1.3 and, as it adds it, hybrid post-quantum key exchange. Don't bundle a third-party or evaluation-grade PQ TLS provider (`security-topics.md` §11).
 - **Certificate pinning** only with a backup pin and a rotation plan (OkHttp `CertificatePinner` or `<pin-set expiration=...>`); a pin without a backup bricks the app on the next certificate change. The rotation plan also has to cover the server moving to a post-quantum (ML-DSA) certificate key.
 - **Exported components:** every `<activity>`, `<service>`, `<receiver>`, `<provider>` declares `android:exported` explicitly; only the launcher activity and real deep-link targets are `true`. Deep-link parameters are validated like any untrusted input.
 - **WebViews** (avoid when possible): JavaScript off unless needed, no `addJavascriptInterface` on untrusted content, `setAllowFileAccess(false)`, load only allow-listed HTTPS origins.
 
+```xml
+<!-- src/main/res/xml/network_security_config.xml — release behaviour -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <debug-overrides>
+        <trust-anchors><certificates src="user" /></trust-anchors>  <!-- debuggable builds only -->
+    </debug-overrides>
+</network-security-config>
+<!-- Cleartext to the emulator host needs a domain-config, which debug-overrides can't hold: put it in
+     src/debug/res/xml/network_security_config.xml, so it never reaches a release build:
+     <domain-config cleartextTrafficPermitted="true"><domain>10.0.2.2</domain></domain-config> -->
+```
+```kotlin
+// core/network — pin the public key, with a backup key held offline
+val pinner = CertificatePinner.Builder()
+    .add("api.example.com", "sha256/<current-spki-hash>")
+    .add("api.example.com", "sha256/<backup-spki-hash>")
+    .build()
+```
+
 ## 6. Bluetooth LE
 
-**Permissions.** Android 12+ (API 31): `BLUETOOTH_SCAN` with `android:usesPermissionFlags="neverForLocation"` (when the app doesn't derive location from scans) and `BLUETOOTH_CONNECT`. Android 11 and below: `ACCESS_FINE_LOCATION`, declared with `android:maxSdkVersion="30"`. Request at the moment of use with an explanation screen; handle "denied" and "don't ask again" with a path to Settings.
+**Permissions.** Android 12+ (API 31): `BLUETOOTH_SCAN` with `android:usesPermissionFlags="neverForLocation"` (when the app doesn't derive location from scans) and `BLUETOOTH_CONNECT`. Android 11 and below: `ACCESS_FINE_LOCATION`, declared with `android:maxSdkVersion="30"`. **Beacon apps:** `neverForLocation` may stop the system from delivering some beacon advertisements (iBeacon-style formats are reported to be filtered). Test it with your own beacon's advertisement format. If the beacon is filtered, or the app does derive location from scans, drop the flag and keep the location permission on API 31+, with a prominent disclosure and the Play Data safety declaration. Write the decision and its reason in the README. Request at the moment of use with an explanation screen; handle "denied" and "don't ask again" with a path to Settings.
 
 **Scanning.**
 - Filter in the scanner, not in your callback: `ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE_UUID))`.
@@ -116,6 +166,40 @@ app/src/androidTest/          # Compose UI + instrumented tests
 - **Status 133 / `GATT_ERROR`:** close, wait briefly, retry with a small bounded backoff (e.g. 3 attempts) — never an unbounded retry loop.
 - Callbacks arrive on a binder thread: hop to your own dispatcher before touching state; log each op's start, result and status code at DEBUG (§7).
 - Handle Bluetooth being off (`BluetoothAdapter.ACTION_REQUEST_ENABLE` via an `ActivityResult` launcher) and the adapter turning off mid-operation.
+
+```kotlin
+// core/ble/GattQueue.kt — one operation in flight; each waits for its own callback, with a timeout
+class GattQueue {
+    private val mutex = Mutex()
+    @Volatile private var pending: CompletableDeferred<GattEvent>? = null
+
+    suspend fun execute(op: String, start: () -> Boolean): GattEvent = mutex.withLock {
+        val done = CompletableDeferred<GattEvent>().also { pending = it }
+        try {
+            if (!start()) throw GattException("gatt.$op.not_started")   // stack busy or disconnected
+            withTimeout(5.seconds) { done.await() }.also {
+                if (it.status != BluetoothGatt.GATT_SUCCESS) throw GattException("gatt.$op.failed", it.status)
+            }
+        } finally {
+            pending = null
+        }
+    }
+
+    // Called from every BluetoothGattCallback method (on the binder thread; just completes the deferred)
+    fun complete(event: GattEvent) { pending?.complete(event) }
+}
+
+// usage (API 33+ overload; the old one behind a version check)
+queue.execute("challenge.write") {
+    gatt.writeCharacteristic(char, challenge, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) ==
+        BluetoothStatusCodes.SUCCESS
+}
+
+// connection scope — clean up on every path, including timeout and cancellation
+val gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+try { /* discover, MTU, enable notifications, write, await notify */ }
+finally { gatt.disconnect(); gatt.close() }
+```
 
 ## 7. Logging
 
@@ -183,11 +267,11 @@ app/src/androidTest/          # Compose UI + instrumented tests
 - Envelope parsing or HTTP status checks outside `core/network`; screens showing raw error codes
 - A refresh flow without single-flight, or one that retries forever
 - Tokens in plain `SharedPreferences`, files, or SQLite; new code on `EncryptedSharedPreferences`; any secret in `BuildConfig`, resources or code
-- `cleartextTrafficPermitted="true"` outside `debug-overrides`; a trust-all `TrustManager`; a pin set with no backup pin
+- `cleartextTrafficPermitted="true"` anywhere but the `src/debug` copy of the config; a trust-all `TrustManager`; a pin set with no backup pin
 - A `ConnectionSpec` limited to TLS 1.2 or a hand-picked cipher list; a bundled third-party PQ TLS provider
 - A component with `exported="true"` that doesn't need it, or one missing `android:exported`
 - BLE: issuing a GATT op before the previous callback; no timeout on a GATT call; `close()` missing on any path; treating advertisement data as proof; scanning with no filter or no stop; unbounded 133 retries
-- `BLUETOOTH_SCAN` without `neverForLocation` when location isn't derived; location permission requested on API 31+ for BLE alone
+- `BLUETOOTH_SCAN` without `neverForLocation` when location isn't derived and no beacon-filtering reason is documented; location permission requested on API 31+ for BLE alone
 - `Log.*`/`println` in features; logging tokens, nonces, signatures, bodies or PII; the OkHttp logging interceptor in release
 - R8 off or `isDebuggable = true` in release; a signing password in the repo
 - Icon-only buttons without `contentDescription`; touch targets under 48 dp; hard-coded colours
