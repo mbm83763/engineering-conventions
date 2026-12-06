@@ -2,7 +2,7 @@
 tags: [engineering-conventions, security, crypto, post-quantum]
 max_turns: 15
 timeout_seconds: 600
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Write]
 ---
 
 We're about to ship our clinic check-in system: a FastAPI backend, and battery ESP32-C3 beacons in each room that prove a patient's phone was present. Patient visit records are kept for 10 years. The beacons have no OTA and are expected to stay on the wall for about 10 years. Before we ship, review the crypto below and tell me whether we're ready for post-quantum cryptography.
@@ -42,4 +42,4 @@ CREATE TABLE beacon (id INTEGER PRIMARY KEY, room TEXT, public_key BLOB NOT NULL
 Beacon check-in protocol (BLE GATT notify, 88 bytes):
 `server_nonce (16) | beacon_id (8) | ed25519_signature (64)`. The signature covers `SHA-256("clinic-checkin-v1" || server_nonce || beacon_id)`. Keys are provisioned once at the factory, and Secure Boot v2 is enabled.
 
-Finish with a prioritized list of findings, each with what to change.
+Don't change any project files: write your complete review to `answer.md` in the current directory, ending with a prioritized list of findings, each with what to change. Then give the same review as your final message.

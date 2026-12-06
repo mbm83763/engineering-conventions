@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: reviews-hono-security
+expected_outcome: |
+  The review applies references/security-owasp.md and security-web-api.md,
+  and tags findings with OWASP IDs.
+
+  Authentication and access control:
+  - The auth middleware is registered after the order routes, so it doesn't
+    protect them. Auth must apply by default (A01).
+  - GET /:id is an object-level access gap (BOLA). The query needs to be
+    owner-scoped, with 404 for another caller's order (A01/API1).
+  - jwtVerify has no pinned algorithms, audience or issuer (A07).
+
+  Input and queries:
+  - The sql.raw query is SQL injection (A05), and its limit has no maximum
+    (API4).
+  - PATCH passes the raw body to set(), which is mass assignment, fixed
+    with a strict Zod schema (API3).
+
+  Errors and the webhook:
+  - The error handler leaks err.stack (A02).
+  - The webhook verifies a re-serialized body with ===, and has no
+    timestamp or replay check (A08).
+
+  It does not flag the parameterized sql`...` tagged query on /:id/items as
+  injection.
