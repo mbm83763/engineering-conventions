@@ -36,6 +36,7 @@ consolidated review checklist. The detail lives in four sibling files.
 | Prompts, model calls, model-output parsing, tools, sub-agents, memory, retrieval, guards/critics | `security-llm-agentic.md` — LLM Top 10:2025 (LLM01–LLM10) + Agentic Top 10:2026 (ASI01–ASI10), reference design table |
 | Passwords, sessions/JWT/refresh tokens, file uploads, headers/CSP, rate limits, error responses, security logging, secrets in code | `security-topics.md` §1–8 |
 | React/Vite pages: rendering untrusted content, URLs/redirects, token storage, CSRF, env vars, build output | `security-topics.md` §9 |
+| Product analytics: vendor keys, what leaves the system, session replay, identify/reset | `product-analytics.md` §8 |
 | Post-quantum readiness, TLS versions/groups, key wrapping, crypto-agility (algorithm ids, algorithms stored with keys), the crypto inventory | `security-topics.md` §11 |
 | Parsing untrusted XML/documents/CSV (incl. XXE, SVG/DOCX/XLSX, entity-expansion DoS, spreadsheet formula injection) | `security-topics.md` §10 |
 | CI/CD pipelines, pipeline secrets, container images, Azure App Service config, edge/proxy & request smuggling | `security-cicd-and-deploy.md` |

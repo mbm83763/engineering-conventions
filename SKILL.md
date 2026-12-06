@@ -1,6 +1,6 @@
 ---
 name: engineering-conventions
-description: House engineering conventions for FastAPI, Azure Functions, Hono, ASP.NET Core/EF Core and Go (Gin) backends, React + TypeScript frontends, Jetpack Compose Android apps (incl. BLE), and ESP-IDF firmware on ESP32 — architecture, API design, database, logging, tooling and config, UX, accessibility, performance, OWASP security (web, API, LLM, mobile, IoT), crypto (incl. post-quantum), debugging, proof before done, and git/release (SEMVER, changelog, patch notes, commits, PRs). Use it whenever writing, reviewing, scaffolding, debugging, or discussing code in these stacks — endpoints, pages, components, forms, tables, queries, prompts, tools, auth, crypto, secrets — and whenever committing, opening a PR, bumping a version, or finishing an implementation, and before running anything that touches a database, cloud resource, or secret. Trigger even on short asks like "add an endpoint", "fix this bug", "bump the version", or "done" after an implementation, and infer the stack from context.
+description: House engineering conventions for FastAPI, Azure Functions, Hono, ASP.NET Core/EF Core and Go (Gin) backends, React + TypeScript frontends, Jetpack Compose Android apps (incl. BLE), and ESP-IDF firmware on ESP32 — architecture, API design, database, logging, tooling and config, UX, accessibility, performance, OWASP security (web, API, LLM, mobile, IoT), crypto (incl. post-quantum), product analytics and event tracking, debugging, proof before done, and git/release (SEMVER, changelog, patch notes, PRs). Use it whenever writing, reviewing, scaffolding, debugging, or discussing code in these stacks — endpoints, pages, components, forms, queries, prompts, tools, auth, crypto, secrets, tracked events — and when committing, opening a PR, bumping a version, or finishing an implementation, and before running anything that touches a database, cloud resource, or secret. Trigger even on short asks like "add an endpoint", "fix this bug", "bump the version", or "done", and infer the stack from context.
 ---
 
 # Engineering Conventions
@@ -41,7 +41,7 @@ these areas — don't wait to be reminded.
      - Debugging — a bug report, failing or flaky test, error, wrong result, "it's broken" → `references/debugging.md`, before changing any code
      - Project setup, linters, formatters, type checkers, settings/env vars, feature flags → `references/tooling-and-config.md`
      - Branch names, commit messages, PR descriptions, patch notes, changelog entries → `references/git-and-release.md`
-     - Product analytics, event tracking, backend business events, funnels, process mining → the **product-analytics** skill, **if it's installed** (`~/.claude/skills/product-analytics/`). If it isn't, say so, and log backend business events per `references/backend-logging.md`. Either way, this skill still governs layering, database, logging and security for that work
+     - Analytics or telemetry, event tracking, tracking plans, backend business events and the outbox, funnels, process mining and bottlenecks → `references/product-analytics.md` (workflow, contracts, where the pieces live, logs vs business events, privacy), which routes to the `analytics-*.md` detail files and `templates/tracking-plan.md`
      - Security in any layer (auth, access control, input/output, crypto, secrets in code, webhooks, uploads, dependencies, LLM prompts/tools/agents, or any security review) → start at `references/security-owasp.md`, which routes to:
        - Endpoints, queries, auth, adapters, webhooks → `references/security-web-api.md`
        - Prompts, model calls, tools, sub-agents, memory, retrieval → `references/security-llm-agentic.md`
@@ -65,7 +65,7 @@ unambiguous only within its group. When a reference names no file, use this map:
 | | `frontend-app-shell-and-quality.md` | §11–20 |
 | | `frontend-ux.md` | §21–29 |
 | Backend architecture | `backend-architecture.md` | named sections; "API item N" = the 20 API design conventions |
-| Own numbering (§1 upward, per file) | `backend-function-apps.md`, `backend-database.md`, `backend-logging.md`, `mobile-android.md`, `firmware-esp-idf.md`, `debugging.md`, `tooling-and-config.md`, `git-and-release.md`, `security-owasp.md`, `security-llm-agentic.md`, `security-topics.md`, `security-cicd-and-deploy.md`, `security-threat-model-and-tests.md` | Always cited with the file name |
+| Own numbering (§1 upward, per file) | `backend-function-apps.md`, `backend-database.md`, `backend-logging.md`, `mobile-android.md`, `firmware-esp-idf.md`, `debugging.md`, `tooling-and-config.md`, `git-and-release.md`, `security-owasp.md`, `security-llm-agentic.md`, `security-topics.md`, `security-cicd-and-deploy.md`, `security-threat-model-and-tests.md`, `product-analytics.md`, `analytics-business-events.md`, `analytics-process-mining.md`, `analytics-providers.md`, `analytics-cloud-options.md` | Always cited with the file name |
 | OWASP categories | `security-web-api.md` | A01–A10, API1–API10 |
 | | `mobile-android.md` §11 | M1–M10 (Mobile Top 10:2024) |
 | | `firmware-esp-idf.md` §11 | I1–I10 (IoT Top 10:2018) |

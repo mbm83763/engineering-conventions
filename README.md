@@ -62,6 +62,8 @@ Then copy the **Environment Restrictions** section of [`global/CLAUDE.md`](globa
 
 To update, pull the repo. Claude Code reads the skill fresh at the start of each session.
 
+**Analytics is built in.** Tracking plans, frontend events, backend business events with a transactional outbox, and process mining are covered in `references/product-analytics.md` and the `analytics-*.md` files. These rules are provider-independent, adapted to the house layout and database style. There's nothing extra to install.
+
 ## Layout
 
 ```
@@ -74,13 +76,16 @@ references/                 one file per area; loaded only when the task needs i
   firmware-esp-idf.md       ESP-IDF, NVS, Secure Boot, GATT, OWASP IoT Top 10
   security-*.md             OWASP entry point and detail files (see above)
   debugging.md, tooling-and-config.md, git-and-release.md
+  product-analytics.md      analytics entry point: workflow, contracts, where the pieces live, privacy
+  analytics-*.md            business events and outbox, process mining, providers, infrastructure
+templates/tracking-plan.md  the tracking plan a project copies to docs/tracking-plan.md
 evals/                      behaviour cases and trigger queries
 docs/images/                the illustrations in this README
 ```
 
 ## Evals
 
-`evals/` holds seven behaviour cases in the `claude plugin eval` format, plus 28 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
+`evals/` holds seven behaviour cases in the `claude plugin eval` format, plus 30 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
 
 ![With the skill 9 of 11 graders passed, without it 8 of 11; the two with-skill failures were judge truncation and passed on re-run](docs/images/eval-results.svg)
 
