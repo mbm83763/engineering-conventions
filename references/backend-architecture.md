@@ -10,14 +10,14 @@ don't force a pattern into a feature that doesn't need it.
 2. [Folder structure](#folder-structure)
 3. [Stack-specific notes](#stack-specific-notes)
 4. [Layer responsibilities](#layer-responsibilities)
-5. [Patterns outside the feature folder](#patterns-that-live-outside-the-feature-folder)
-6. [SOLID principles](#solid-principles)
-7. [Transactions & unit of work](#transactions--unit-of-work)
-8. [API design conventions](#api-design-conventions)
-9. [Migrations](#migrations)
-10. [Testing structure](#testing-structure)
-11. [Cross-feature shared code](#cross-feature-shared-code)
-12. [Guidance on applying patterns](#guidance-on-applying-patterns)
+   - [Patterns outside the feature folder](#patterns-that-live-outside-the-feature-folder)
+5. [SOLID principles](#solid-principles)
+6. [Transactions & unit of work](#transactions--unit-of-work)
+7. [API design conventions](#api-design-conventions)
+8. [Migrations](#migrations)
+9. [Testing structure](#testing-structure)
+10. [Cross-feature shared code](#cross-feature-shared-code)
+11. [Guidance on applying patterns](#guidance-on-applying-patterns)
 
 ---
 
