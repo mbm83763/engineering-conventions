@@ -32,7 +32,7 @@ consolidated review checklist. The detail lives in four sibling files.
 
 | Working on | Load |
 |---|---|
-| Any endpoint, repository, adapter, webhook, auth, query, OAuth/OIDC flow, or outbound call | `security-web-api.md` — OWASP Top 10:2025 (A01–A10) + API Security Top 10:2023 (API1–API10), unsafe/safe code for FastAPI, Hono, EF Core (the same controls apply to Gin: owner-scoped sqlc queries, `binding` validation, middleware for auth and rate limits) |
+| Any endpoint, repository, adapter, webhook, auth, query, OAuth/OIDC flow, or outbound call | `security-web-api.md` — OWASP Top 10:2025 (A01–A10) + API Security Top 10:2023 (API1–API10), unsafe/safe code for FastAPI, Hono, EF Core and Go (Gin + sqlc) |
 | Prompts, model calls, model-output parsing, tools, sub-agents, memory, retrieval, guards/critics | `security-llm-agentic.md` — LLM Top 10:2025 (LLM01–LLM10) + Agentic Top 10:2026 (ASI01–ASI10), reference design table |
 | Passwords, sessions/JWT/refresh tokens, file uploads, headers/CSP, rate limits, error responses, security logging, secrets in code | `security-topics.md` §1–8 |
 | React/Vite pages: rendering untrusted content, URLs/redirects, token storage, CSRF, env vars, build output | `security-topics.md` §9 |

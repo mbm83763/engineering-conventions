@@ -90,6 +90,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser u
 // IgnoreQueryFilters() only in admin repositories, with a comment saying why
 ```
 
+**Go (Gin) / sqlc**
+```go
+// query.sql — the owner scope is part of the query, not a check after it
+-- name: GetOwnedOrder :one
+SELECT * FROM customer_order WHERE public_id = $1 AND owner_id = $2;
+
+// route.go — identity comes from middleware.Auth, never from the path, query or body
+orders.GET("/:id", middleware.RequireScope("orders:read"), func(c *gin.Context) {
+    id, err := uuid.Parse(c.Param("id"))
+    if err != nil { c.Error(exceptions.OrderNotFound{}); return }
+    order, err := h.manager.Get(c.Request.Context(), id, identity.From(c))
+    if err != nil { c.Error(err); return }               // the error mapper renders the envelope
+    c.JSON(http.StatusOK, envelope.Of(responses.FromOrder(order)))
+})
+
+// manager.go — "not yours" and "doesn't exist" are the same error
+order, err := m.repo.GetOwnedOrder(ctx, sqlc.GetOwnedOrderParams{PublicID: id, OwnerID: caller.ID})
+if errors.Is(err, pgx.ErrNoRows) { return nil, exceptions.OrderNotFound{} } // sql.ErrNoRows with database/sql
+```
+
 ### SSRF
 
 Any outbound request whose URL or host comes from input (webhook registration in API item 14, URL previews, fetch-by-URL imports) goes through an adapter that does all of the following:
@@ -112,6 +132,11 @@ def validate_outbound_url(url: str) -> str:
 
 # then: httpx.AsyncClient(follow_redirects=False, timeout=10.0)
 ```
+```go
+// Go — same checks before the call, and a client that never follows redirects
+client := &http.Client{Timeout: 10 * time.Second,
+    CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+```
 Validate-then-connect leaves a DNS-rebinding window. Where the threat is real (user-registered webhook URLs), connect to the IP you validated, or send egress through a proxy that enforces the same rules.
 
 **Flags:**
@@ -120,7 +145,7 @@ Validate-then-connect leaves a DNS-rebinding window. Where the threat is real (u
 - Owner/tenant/user ID read from the request body or query string for authorization
 - `403` vs `404` revealing whether another caller's resource exists
 - `IgnoreQueryFilters()` outside an admin repository, or without a justification comment
-- Outbound `httpx`/`fetch`/`HttpClient` call with a caller-supplied URL and no host allow-list, or with redirects followed
+- Outbound `httpx`/`fetch`/`HttpClient`/`http.Client` call with a caller-supplied URL and no host allow-list, or with redirects followed
 
 ---
 
@@ -159,6 +184,16 @@ app.use('*', secureHeaders({ contentSecurityPolicy: CSP_DIRECTIVES }));
 if (app.Environment.IsDevelopment()) { app.MapOpenApi(); }   // dev only
 else { app.UseExceptionHandler("/error"); app.UseHsts(); }
 app.UseHttpsRedirection();
+```
+```go
+// Gin — release mode and no debug routes outside local
+if cfg.Env != "local" { gin.SetMode(gin.ReleaseMode) }
+r := gin.New()                                        // not gin.Default(): its Logger/Recovery aren't the house ones
+r.Use(middleware.SecurityHeaders(securityHeaders))    // values in security-topics.md §4
+if cfg.Env == "local" {
+    pprof.Register(r)                                 // gin-contrib/pprof, local only
+    r.GET("/docs/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+}
 ```
 
 **Flags:**
@@ -208,12 +243,12 @@ app.UseHttpsRedirection();
 - **Post-quantum readiness and crypto-agility** (harvest-now-decrypt-later, algorithm ids in formats, algorithms stored with keys, the crypto inventory): `security-topics.md` §11.
 - Sensitive data (card numbers, national IDs, credentials) is minimized: don't store what you don't need, mask on display, and keep it out of URLs, which end up in logs and history.
 
-| Need | Python | TypeScript (Node) | .NET |
-|---|---|---|---|
-| Random token | `secrets.token_urlsafe(32)` | `randomBytes(32).toString('base64url')` | `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` |
-| Constant-time compare | `hmac.compare_digest(a, b)` | `timingSafeEqual(a, b)` — equal-length `Buffer`s only; compare lengths first or compare digests | `CryptographicOperations.FixedTimeEquals(a, b)` |
-| AEAD encryption | `cryptography` `AESGCM` with a 32-byte key, random 12-byte nonce per message | `createCipheriv('aes-256-gcm', key, iv)` + `getAuthTag()` | `AesGcm` |
-| Store a token for lookup | store `sha256(token)`, never the token | same | same |
+| Need | Python | TypeScript (Node) | .NET | Go |
+|---|---|---|---|---|
+| Random token | `secrets.token_urlsafe(32)` | `randomBytes(32).toString('base64url')` | `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` | `b := make([]byte, 32); rand.Read(b)` (`crypto/rand`) → `base64.RawURLEncoding.EncodeToString(b)` |
+| Constant-time compare | `hmac.compare_digest(a, b)` | `timingSafeEqual(a, b)` — equal-length `Buffer`s only; compare lengths first or compare digests | `CryptographicOperations.FixedTimeEquals(a, b)` | `subtle.ConstantTimeCompare(a, b) == 1`; `hmac.Equal` for MACs |
+| AEAD encryption | `cryptography` `AESGCM` with a 32-byte key, random 12-byte nonce per message | `createCipheriv('aes-256-gcm', key, iv)` + `getAuthTag()` | `AesGcm` | `aes.NewCipher(key32)` + `cipher.NewGCM`, random nonce of `gcm.NonceSize()` bytes |
+| Store a token for lookup | store `sha256(token)`, never the token | same | same | same |
 
 ```python
 # unsafe
@@ -229,8 +264,8 @@ if not hmac.compare_digest(hashlib.sha256(provided.encode()).hexdigest(), row.to
 **Flags:**
 - Hand-rolled crypto, ECB mode, static or reused IVs/nonces
 - Passwords hashed with a fast hash (MD5/SHA-*), or encrypted reversibly
-- `==` / `===` / `.Equals` on a token, HMAC, or API key
-- `random`, `Math.random`, or `new Random()` producing anything security-relevant
+- `==` / `===` / `.Equals` / `bytes.Equal` on a token, HMAC, or API key
+- `random`, `Math.random`, `new Random()` or `math/rand` producing anything security-relevant
 - Plaintext tokens stored where a hash would do
 - Sensitive values in query strings or path segments
 - TLS capped at 1.2, or a cipher/group list that excludes the hybrid PQ group; data keys wrapped with RSA/ECDH; AES-128 chosen for new encryption (`security-topics.md` §11)
@@ -281,6 +316,15 @@ ctx.Orders.FromSqlRaw($"SELECT * FROM Orders WHERE Ref = '{reference}'");
 ctx.Orders.Where(o => o.Ref == reference);
 ctx.Orders.FromSql($"SELECT * FROM Orders WHERE Ref = {reference}");
 ```
+```go
+// Go — sqlc turns query.sql into parameterized calls
+// unsafe
+db.QueryContext(ctx, fmt.Sprintf("SELECT * FROM card WHERE customer_id = '%s'", customerID))
+// safe
+q.ListCardsByCustomer(ctx, customerID)  // -- name: ListCardsByCustomer :many ... WHERE customer_id = $1
+db.QueryContext(ctx, "SELECT * FROM card WHERE customer_id = $1", customerID)
+// dynamic sort — sqlc can't splice identifiers: one query per allowed sort, chosen by a schema/ enum
+```
 
 **Shell**
 ```python
@@ -289,12 +333,16 @@ subprocess.run(f"git log {ref}", shell=True)
 # safe
 subprocess.run(["git", "log", "--", ref], check=True, timeout=30)
 ```
+```go
+// unsafe: exec.Command("sh", "-c", "git log "+ref)
+cmd := exec.CommandContext(ctx, "git", "log", "--", ref)  // argument list, no shell; ctx carries the timeout
+```
 
 **Flags:**
 - Any string-built query, even with "trusted" or "already validated" input
 - `ORDER BY` / column / table name taken from a request param without an allow-list
-- `sql.raw()`, `FromSqlRaw`/`ExecuteSqlRaw`, or `text()` built with f-strings/concatenation
-- `shell=True`, `child_process.exec`, `eval`, `exec`, or `new Function` on anything derived from input
+- `sql.raw()`, `FromSqlRaw`/`ExecuteSqlRaw`, `text()`, or Go `Query`/`Exec` built with f-strings, concatenation or `fmt.Sprintf`
+- `shell=True`, `child_process.exec`, `exec.Command("sh", "-c", …)`, `eval`, `exec`, or `new Function` on anything derived from input
 - A template string compiled from input (`Template(user_text)`, `Environment().from_string(user_text)`)
 - An XML parser on untrusted input left at defaults (DTD/external entities enabled), or XML accepted where JSON would do
 - A CSV/XLSX export built from user data without neutralizing leading `= + - @` (formula injection — `security-topics.md` §10)
@@ -371,6 +419,18 @@ o.TokenValidationParameters = new TokenValidationParameters {
     ValidAlgorithms = cfg.Algorithms, // allow-list from config, e.g. [SecurityAlgorithms.RsaSha256]
 };
 ```
+```go
+// Go — golang-jwt/jwt/v5 in middleware.Auth; keyFunc picks the JWKS key by kid
+var claims jwt.RegisteredClaims
+token, err := jwt.ParseWithClaims(raw, &claims, keyFunc,
+    jwt.WithValidMethods(cfg.JWTAlgorithms), // allow-list from config, e.g. []string{"RS256"}
+    jwt.WithIssuer(cfg.JWTIssuer),
+    jwt.WithAudience(cfg.JWTAudience),
+    jwt.WithExpirationRequired(),
+    jwt.WithLeeway(30*time.Second),
+)
+if err != nil || !token.Valid { c.Error(exceptions.Unauthenticated{}); c.Abort(); return }
+```
 
 **Flags:**
 - Signature verification disabled, algorithms not pinned, or audience/issuer unchecked
@@ -423,12 +483,37 @@ async def receive_webhook(request: Request) -> None:
     if not await deliveries.mark_seen(event.delivery_id):  # unique insert; False if already present
         return  # replay — acknowledge, don't reprocess
 ```
+```go
+func (h *Handler) receive(c *gin.Context) {
+    body, err := io.ReadAll(io.LimitReader(c.Request.Body, 1<<20)) // raw bytes, bounded
+    if err != nil { c.Error(exceptions.WebhookRejected{Reason: "body"}); return }
+    tsHeader := c.GetHeader("X-Timestamp")
+    ts, err := strconv.ParseInt(tsHeader, 10, 64)
+    if age := time.Since(time.Unix(ts, 0)); err != nil || age > 5*time.Minute || age < -5*time.Minute {
+        c.Error(exceptions.WebhookRejected{Reason: "stale"}); return
+    }
+    mac := hmac.New(sha256.New, h.secret)
+    mac.Write([]byte(tsHeader + "."))
+    mac.Write(body)
+    if !hmac.Equal([]byte(hex.EncodeToString(mac.Sum(nil))), []byte(c.GetHeader("X-Signature"))) {
+        c.Error(exceptions.WebhookRejected{Reason: "signature"}); return
+    }
+    var ev schema.WebhookEvent
+    if err := json.Unmarshal(body, &ev); err != nil { c.Error(exceptions.WebhookRejected{Reason: "payload"}); return }
+    if fresh, err := h.deliveries.MarkSeen(c.Request.Context(), ev.DeliveryID); err != nil || !fresh {
+        if err != nil { c.Error(err); return }
+        c.Status(http.StatusOK); return // replay — acknowledge, don't reprocess
+    }
+    // ... act on ev
+}
+```
 
 | Unsafe on untrusted input | Use instead |
 |---|---|
 | `pickle`, `shelve`, `marshal`, `yaml.load` | JSON + Pydantic; `yaml.safe_load` |
 | `node-serialize`, `eval`-based parsers | `JSON.parse` + Zod |
 | `BinaryFormatter`, Json.NET `TypeNameHandling.All/Auto`, `NetDataContractSerializer` | `System.Text.Json` into concrete DTOs |
+| Go `encoding/gob` from untrusted sources; decoding into `map[string]any` and type-switching on it | `encoding/json` into concrete structs, unknown fields rejected |
 
 **Flags:**
 - A webhook handler that parses or acts on the payload before verifying the signature
@@ -553,6 +638,15 @@ const OrderUpdate = z.strictObject({
 public sealed record OrderUpdateRequest(AddressDto? ShippingAddress, [MaxLength(500)] string? Notes);
 // unsafe: ctx.Update(requestBodyAsOrderEntity);
 ```
+```go
+// Gin — one request struct per operation; ShouldBindJSON ignores unknown fields unless this is set once in main.go
+binding.EnableDecoderDisallowUnknownFields = true
+type OrderUpdate struct {
+    ShippingAddress *Address `json:"shipping_address"`
+    Notes           *string  `json:"notes" binding:"omitempty,max=500"`
+    // no Status, OwnerID, Total: they change only through their own flows
+}
+```
 
 **API4 — bounded collections and bodies**
 ```python
@@ -566,6 +660,14 @@ app.use('/api/*', bodyLimit({ maxSize: 1024 * 1024 }));
 ```
 ```csharp
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 1_048_576);
+```
+```go
+type ListQuery struct {
+    Limit  int    `form:"limit,default=20" binding:"min=1,max=100"`
+    Cursor string `form:"cursor"`
+}
+// gateway.go — body limit for every route
+r.Use(func(c *gin.Context) { c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20); c.Next() })
 ```
 
 **API10 — validate what adapters receive**

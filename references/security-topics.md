@@ -62,6 +62,14 @@ builder.Services.Configure<PasswordHasherOptions>(o => o.IterationCount = 210_00
 var result = hasher.VerifyHashedPassword(user, user.PasswordHash, candidate);
 // PasswordVerificationResult.SuccessRehashNeeded → rehash and save
 ```
+```go
+// Go — golang.org/x/crypto/argon2 has no PHC string format; alexedwards/argon2id wraps it with one.
+// Its DefaultParams (64 MiB, t=1) clear the OWASP floor; this is the low-memory floor profile.
+params := &argon2id.Params{Memory: 19 * 1024, Iterations: 2, Parallelism: 1, SaltLength: 16, KeyLength: 32}
+stored, err := argon2id.CreateHash(password, params)
+match, storedParams, err := argon2id.CheckHash(candidate, user.PasswordHash) // constant-time compare
+// rehash when storedParams is weaker than params; verify against a dummy hash for unknown users
+```
 
 **Flags:**
 - MD5/SHA-*/unsalted hashing, or reversible encryption of passwords
@@ -507,6 +515,12 @@ using var reader = XmlReader.Create(stream, settings);
 ```ts
 // Node — avoid DTD-processing XML libraries on untrusted input. With fast-xml-parser,
 // keep processEntities:false and do not enable DOCTYPE/entity support.
+```
+```go
+// Go — encoding/xml never fetches external entities or processes DTDs, and rejects unknown
+// entities while Decoder.Strict is true (the default). Keep Strict, never fill Decoder.Entity
+// from input, and bound the size.
+dec := xml.NewDecoder(io.LimitReader(r, 1<<20))
 ```
 
 **Flags:**
