@@ -95,6 +95,30 @@ firmware/                      # (or the device's name in a monorepo, e.g. beaco
 - **Pairing/bonding is a design decision, not a default.** If the protocol already authenticates at the application layer (§9), unencrypted characteristics can be fine; if a characteristic carries anything secret or changes device state (config, provisioning), require an encrypted, authenticated link (`BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN`) and LE Secure Connections.
 - **No provisioning or debug characteristics in production builds.** Anything that writes keys or config is compiled only into a factory/provisioning build, or gated by a physical action.
 
+```c
+// Access callback: validate, copy into a fixed buffer, hand off to the signer task, return.
+static int challenge_access_cb(uint16_t conn_handle, uint16_t attr_handle,
+                               struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+    if (OS_MBUF_PKTLEN(ctxt->om) != CHALLENGE_LEN) {               // length first, before any copy
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    }
+    sign_request_t req = { .conn_handle = conn_handle };
+    uint16_t copied = 0;
+    if (ble_hs_mbuf_to_flat(ctxt->om, req.challenge, sizeof(req.challenge), &copied) != 0
+        || copied != CHALLENGE_LEN) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+    if (!rate_limit_allow(conn_handle) || xQueueSend(s_sign_queue, &req, 0) != pdTRUE) {
+        return BLE_ATT_ERR_INSUFFICIENT_RES;                         // busy: reject, never block the host
+    }
+    return 0;                                                        // the signer task notifies the result
+}
+```
+
 ## 6. Secrets and key storage
 
 - **Per-device secrets are written at provisioning**, never compiled into the image and never in `sdkconfig`, `Kconfig` defaults, or source. Provisioning generates or injects the key, writes an NVS image (`nvs_partition_gen.py`) or uses a factory-only command, and registers only the **public** part with the backend.
@@ -102,6 +126,27 @@ firmware/                      # (or the device's name in a monorepo, e.g. beaco
 - **Separate namespace** (`"keys"`) for secrets, opened read-only (`NVS_READONLY`) at runtime; only the provisioning path opens it read-write.
 - **Keep secrets in RAM as briefly as possible:** load into a fixed buffer, use, and wipe with `sodium_memzero()` / `mbedtls_platform_zeroize()` — not `memset`, which the compiler may remove. Don't copy keys into heap buffers that get passed around.
 - **A missing or malformed key is fatal for that function** (fail closed, §3): log `key_store.load.failed`, stop advertising as ready, and don't sign.
+
+```c
+esp_err_t key_store_load_seed(uint8_t seed[crypto_sign_SEEDBYTES])
+{
+    nvs_handle_t h;
+    size_t len = crypto_sign_SEEDBYTES;
+    esp_err_t ret = nvs_open("keys", NVS_READONLY, &h);             // read-only at runtime
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    ret = nvs_get_blob(h, "seed", seed, &len);
+    nvs_close(h);
+    if (ret == ESP_OK && len != crypto_sign_SEEDBYTES) {
+        ret = ESP_ERR_INVALID_SIZE;
+    }
+    if (ret != ESP_OK) {
+        sodium_memzero(seed, crypto_sign_SEEDBYTES);                  // no partial key left behind
+    }
+    return ret;                                                      // caller fails closed: no fallback key
+}
+```
 
 ## 7. Device hardening and updates
 
@@ -137,6 +182,36 @@ For production devices (development boards stay open until the design is final):
   - **The protocol is algorithm-agile.** Every signed message starts with a **protocol version byte** that fixes the algorithm and layout, and the server stores the device key's **algorithm next to its public key**. The server accepts only the versions in its config allow-list. Once a device is registered on a newer version, the server rejects the older one *for that device* (no downgrade). Moving to a post-quantum signature is then a new version run side by side, not a breaking change (`security-topics.md` §11).
 - **Post-quantum signatures on the device:** Ed25519 stays the default until a production-ready ML-DSA ships in ESP-IDF (mainline mbedTLS / TF-PSA-Crypto). Challenge-response is verified in real time, so forgery only becomes possible once a CRQC exists; the version byte is what makes switching later cheap. When adopting ML-DSA-44, plan for its size: a 2,420-byte signature and a 1,312-byte public key, against 64 / 32 bytes for Ed25519. That is far beyond the default ATT MTU, so it needs a negotiated MTU (up to 517), GATT long reads or fragmented notifications with reassembly limits on the phone, and measured stack/heap for the signer.
 - **Constant-time comparisons** (`sodium_memcmp`) for any secret-dependent comparison on the device.
+
+```c
+// Signer task. ESP_GOTO_ON_ERROR assigns to a local named `ret`.
+static esp_err_t sign_challenge(const uint8_t challenge[CHALLENGE_LEN], uint8_t sig[crypto_sign_BYTES])
+{
+    esp_err_t ret = ESP_OK;
+    uint8_t seed[crypto_sign_SEEDBYTES];
+    uint8_t pk[crypto_sign_PUBLICKEYBYTES];
+    uint8_t sk[crypto_sign_SECRETKEYBYTES];
+    uint8_t digest[crypto_hash_sha256_BYTES];
+    const uint8_t version = PROTOCOL_VERSION;
+
+    ESP_GOTO_ON_ERROR(key_store_load_seed(seed), done, TAG, "key_store.load.failed");
+    crypto_sign_seed_keypair(pk, sk, seed);
+
+    // Domain-separated, fixed-length digest: context || version || challenge. Never sign caller bytes as-is.
+    crypto_hash_sha256_state st;
+    crypto_hash_sha256_init(&st);
+    crypto_hash_sha256_update(&st, (const uint8_t *)SIGN_CONTEXT, sizeof(SIGN_CONTEXT) - 1);
+    crypto_hash_sha256_update(&st, &version, 1);
+    crypto_hash_sha256_update(&st, challenge, CHALLENGE_LEN);
+    crypto_hash_sha256_final(&st, digest);
+    crypto_sign_detached(sig, NULL, digest, sizeof(digest), sk);
+
+done:
+    sodium_memzero(seed, sizeof(seed));                              // not memset: the compiler can drop it
+    sodium_memzero(sk, sizeof(sk));
+    return ret;
+}
+```
 
 ## 10. Testing
 
