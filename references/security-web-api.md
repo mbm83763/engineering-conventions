@@ -681,6 +681,7 @@ class CoreBankingAdapter:
 
 **Flags:**
 - A write schema that accepts unknown fields (mass assignment)
+- A repository update that takes a free-form dict, `**kwargs` or `Partial<Entity>` instead of a patch type limited to updatable fields (`backend-architecture.md` → Typed in, typed out)
 - An ORM entity/model returned directly instead of a `responses/` DTO
 - A `limit` param with no enforced maximum; no request-body size limit
 - An adapter passing a third-party payload to `service.ts` without validating it

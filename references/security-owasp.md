@@ -65,7 +65,7 @@ Quick pass for any review. Each line names its source.
 - [ ] OAuth/OIDC flows: `redirect_uri` exact-match allow-list, single-use session-bound `state`, PKCE, scope checked, ID token not accepted as an access token (A07)
 
 **Input & output**
-- [ ] Write schemas reject unknown fields; responses use DTOs, never entities (API3)
+- [ ] Write schemas reject unknown fields; repository updates take a patch type limited to updatable fields; responses use DTOs, never entities (API3)
 - [ ] All queries parameterized; dynamic identifiers allow-listed; no shell with input (A05)
 - [ ] Output escaped at the sink; no raw HTML from input or model output (A05 / LLM05, topics §9)
 - [ ] Uploads checked by content, size-capped while streaming, stored privately (topics §3)

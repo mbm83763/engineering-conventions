@@ -16,6 +16,7 @@ migrations or DDL outside local, no tunnels, no unfiltered deletes).
 1. [Naming](#1-naming)
 2. [Keys and IDs](#2-keys-and-ids)
 3. [Column types](#3-column-types)
+   - [3.1 Getting the types back out](#31-getting-the-types-back-out)
 4. [Constraints and integrity](#4-constraints-and-integrity)
 5. [Queries](#5-queries)
 6. [Database identities](#6-database-identities)
@@ -53,12 +54,12 @@ column name to suit Go.
 
 | Kind | SQL Server | PostgreSQL | SQLite (`STRICT` table) | SQLAlchemy | Drizzle | EF Core | Go (sqlc) |
 |---|---|---|---|---|---|---|---|
-| Timestamp (always UTC) | `DATETIME2(3)` | `timestamptz` | `TEXT` ISO-8601 UTC with `Z` (`strftime('%Y-%m-%dT%H:%M:%fZ','now')`) | `DateTime(timezone=True)` | `timestamp({ withTimezone: true })` | `DateTime` (UTC) / `DateTimeOffset` | `time.Time` (always `.UTC()`) |
+| Timestamp (always UTC) | `DATETIME2(3)` | `timestamptz` | `TEXT` ISO-8601 UTC with `Z` (`strftime('%Y-%m-%dT%H:%M:%fZ','now')`) | `UtcDateTime` decorator (§3.1) — never plain `DateTime` on SQL Server | `timestamp({ withTimezone: true, mode: 'date' })` | `DateTime` + the UTC converter (§3.1) / `DateTimeOffset` | `time.Time` (always `.UTC()`) |
 | Text | `NVARCHAR(n)` (Unicode) | `text` / `varchar(n)` | `TEXT` + `CHECK (length(col) <= n)` | `String(n)` / `Unicode(n)` | `varchar` / `text` | `string` + `HasMaxLength` | `string` |
-| Money / exact amounts | `DECIMAL(19,4)` + `CHAR(3)` currency | `numeric(19,4)` + `char(3)` | `INTEGER` minor units + `TEXT` currency (SQLite has no exact decimal) | `Numeric(19, 4)` → `Decimal` | `numeric({ precision: 19, scale: 4 })` | `decimal` + `HasPrecision(19, 4)` | `int64` minor units, or `shopspring/decimal` on SQL Server/PostgreSQL |
+| Money / exact amounts | `DECIMAL(19,4)` + `CHAR(3)` currency | `numeric(19,4)` + `char(3)` | `INTEGER` minor units + `TEXT` currency (SQLite has no exact decimal) | `Numeric(19, 4)` → `Decimal` | `numeric({ precision: 19, scale: 4 })` → **`string`** (never `mode: 'number'`) | `decimal` + `HasPrecision(19, 4)` | `int64` minor units, or `shopspring/decimal` via a `sqlc.yaml` override |
 | Boolean | `BIT NOT NULL` + default | `boolean NOT NULL` | `INTEGER NOT NULL` + `CHECK (col IN (0, 1))` | `Boolean` | `boolean` | `bool` | `bool` |
-| Enum / status | `NVARCHAR(32)` + `CHECK` | `text` + `CHECK` (or a native enum) | `TEXT` + `CHECK (col IN (...))` | `String` + `StrEnum` | `text({ enum: [...] })` | `string` via `HasConversion<string>()` | named string type + consts (`type Status string`) |
-| UUID | `UNIQUEIDENTIFIER` | `uuid` | `TEXT` + `CHECK (length(col) = 36)` (canonical lowercase) | `Uuid` | `uuid` | `Guid` | `uuid.UUID` (`google/uuid`, `uuid.NewV7()`) |
+| Enum / status | `NVARCHAR(32)` + `CHECK` | `text` + `CHECK` (or a native enum) | `TEXT` + `CHECK (col IN (...))` | `Enum(StrEnum, native_enum=False, values_callable=...)` (§3.1) | `text({ enum: [...] })` **+ a `check()`** — the enum option is type-only | `string` via `HasConversion<string>()` | named string type + consts (`type Status string`), parsed in the repository |
+| UUID | `UNIQUEIDENTIFIER` | `uuid` | `TEXT` + `CHECK (length(col) = 36)` (canonical lowercase) | `Uuid` | `uuid` | `Guid` | `uuid.UUID` (`google/uuid`, `uuid.NewV7()`); with pgx/v5 only via a `sqlc.yaml` override |
 | JSON | `NVARCHAR(MAX)` + `ISJSON` check | `jsonb` | `TEXT` + `CHECK (json_valid(col))` | `JSON` | `jsonb` | owned type / JSON column | `json.RawMessage` |
 
 - **UTC everywhere.** Columns store UTC, defaults use the UTC function (`SYSUTCDATETIME()`, `now()` on `timestamptz`), and code converts to local time only for display.
@@ -67,6 +68,133 @@ column name to suit Go.
 - **Lengths are explicit.** `NVARCHAR(MAX)`/`text` only for genuinely unbounded content, and the API schema still caps the input (API4).
 - **JSON columns are for opaque payloads** you store and return whole. Anything you filter, join or sort on is a real column.
 - **Every table has `created_at_utc`.** Mutable tables add `updated_at_utc`, and the app's identity column (`created_by`) is added where the business needs to know who.
+
+### 3.1 Getting the types back out
+
+The table above is the target. Each tool below reaches a *different*
+type by default, silently, so the mapping is configured once in
+`app/core/db.*` and proven by a round-trip test
+(`backend-architecture.md` → Testing structure), never assumed.
+
+**SQLAlchemy (2.0 style only).** Models use `DeclarativeBase` +
+`Mapped[T]` + `mapped_column()`; queries use `select()` with
+`session.scalars()` / `session.execute()`. Legacy `Column()` attributes
+and `session.query()` are typed `Any`, so mypy strict checks nothing that
+flows through them.
+
+- **Timestamps:** on SQL Server, `DateTime()` creates the legacy `DATETIME` and `DateTime(timezone=True)` creates `DATETIMEOFFSET`, and neither is the house `DATETIME2(3)`. `DATETIME2` reads back as a *naive* datetime. Use one decorator for every timestamp column:
+
+  ```python
+  # app/core/db_types.py
+  from datetime import UTC, datetime
+  from typing import Any
+
+  from sqlalchemy import DateTime, Dialect
+  from sqlalchemy.dialects import mssql
+  from sqlalchemy.types import TypeDecorator, TypeEngine
+
+
+  class UtcDateTime(TypeDecorator[datetime]):
+      """DATETIME2(3) on SQL Server, timestamptz elsewhere; always aware UTC in Python."""
+
+      impl = DateTime
+      cache_ok = True
+
+      def load_dialect_impl(self, dialect: Dialect) -> TypeEngine[Any]:
+          if dialect.name == "mssql":
+              # SQLAlchemy's mssql types are unannotated, hence the one ignore
+              return dialect.type_descriptor(mssql.DATETIME2(precision=3))  # type: ignore[no-untyped-call]
+          return dialect.type_descriptor(DateTime(timezone=True))
+
+      def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+          if value is None:
+              return None
+          if value.tzinfo is None:
+              raise ValueError("naive datetime: pass an aware UTC value")
+          value = value.astimezone(UTC)
+          return value.replace(tzinfo=None) if dialect.name == "mssql" else value
+
+      def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+          if value is None:
+              return None
+          return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+  ```
+
+- **Enums:** `Enum(OrderStatus)` stores the member **name** (`PAID`), not its value (`paid`). The house form stores the value, adds the CHECK, and gives it its house name:
+
+  ```python
+  status: Mapped[OrderStatus] = mapped_column(
+      Enum(OrderStatus, native_enum=False, length=32, create_constraint=True,
+           validate_strings=True, values_callable=lambda e: [m.value for m in e],
+           name="CK_order_status"),
+  )
+  ```
+
+- **Raw SQL** (`text()`) returns untyped rows. Map each row into the read DTO inside the repository (`OrderSummary(**row._mapping)` into a Pydantic model or dataclass), never return the `Row`.
+
+**EF Core.** `DateTime` values read from `DATETIME2` come back with
+`Kind = Unspecified`, so the API serializes them without a `Z`. Register
+the converter once, for every `DateTime`:
+
+```csharp
+// Infrastructure/AppDbContext.cs
+protected override void ConfigureConventions(ModelConfigurationBuilder builder)
+{
+    builder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+    builder.Properties<DateTime?>().HaveConversion<NullableUtcDateTimeConverter>();
+}
+
+// Infrastructure/UtcDateTimeConverter.cs — writes must already be UTC; reads are stamped UTC
+public sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
+    v => UtcDateTime.RequireUtc(v), v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+public sealed class NullableUtcDateTimeConverter() : ValueConverter<DateTime?, DateTime?>(
+    v => v.HasValue ? UtcDateTime.RequireUtc(v.Value) : v,
+    v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+
+public static class UtcDateTime
+{
+    public static DateTime RequireUtc(DateTime v) => v.Kind == DateTimeKind.Utc
+        ? v : throw new ArgumentException($"DateTime must be UTC, got {v.Kind}");
+}
+```
+
+`DateTimeOffset` needs none of this. `HasConversion<string>()` stores the
+enum member name (`Paid`), which is fine as long as members are never
+renamed: a rename is a data migration.
+
+**Drizzle.**
+- Repository signatures use `typeof order.$inferSelect` and `$inferInsert` (or a `Pick` of them), never a hand-written interface that can drift from the table.
+- `numeric` comes back as a `string` so precision survives. Keep it a string (or a decimal library) end to end; never `Number(amount)`, and never `mode: 'number'` for money.
+- `text({ enum: [...] })` narrows the TypeScript type but creates no CHECK and checks no runtime value. Add the constraint yourself (or use `pgEnum`):
+
+  ```ts
+  export const order = pgTable('order', {
+    status: text({ enum: ['pending', 'paid'] }).notNull(),
+  }, (t) => [check('CK_order_status', sql`${t.status} in ('pending', 'paid')`)]);
+  ```
+
+**sqlc (Go).**
+- The generated types depend on `sql_package`. With `pgx/v5` they're `pgtype.UUID` for uuid and `pgtype.Text` for nullable text, not the types in the table. With `database/sql` they're `sql.Null*` for nullable columns. Set the types in `sqlc.yaml`, never by hand in generated code:
+
+  ```yaml
+  # sqlc.yaml (PostgreSQL + pgx/v5)
+  gen:
+    go:
+      sql_package: pgx/v5
+      emit_pointers_for_null_types: true   # nullable → *string, *time.Time (pgx and SQLite only)
+      overrides:
+        - db_type: uuid
+          go_type: { import: github.com/google/uuid, type: UUID }
+        - db_type: uuid
+          nullable: true                     # one override covers nullable OR non-nullable, not both
+          go_type: { import: github.com/google/uuid, type: UUID, pointer: true }
+        # numeric → shopspring/decimal: same shape, with the pg_catalog-prefixed db_type
+  ```
+
+- After any `sqlc.yaml` change, read the generated structs. A `pgtype.*`, `sql.Null*` or `any` field there means an override is missing; don't let it leak into the repository's signature.
+- **SQL Server** support in sqlc is Beta: the built-in Go generator on `database/sql`, with `go-mssqldb`. SQL Server *alias* types aren't resolved and come out as `any`. Use the base types in the migrations, and treat a generated `any` as a Flag.
+- Enum columns stay `string` in the generated code. The repository parses them into the named type (`ParseOrderStatus(s) (OrderStatus, error)`) when it maps the row (`backend-architecture.md` → Go notes).
 
 ## 4. Constraints and integrity
 
@@ -154,3 +282,8 @@ app that will run more than one writer process or instance.
 - SQL Server: `IS 1`/`IS TRUE` (or SQLAlchemy `.is_(True)` on a boolean column), `OFFSET` without `ORDER BY`, `MERGE` for upserts, legacy `DATETIME`
 - SQLite: a non-`STRICT` table; `foreign_keys` not enabled on every connection; no `busy_timeout`/WAL; more than one write connection, or write transactions without `BEGIN IMMEDIATE`; timestamps in mixed or variable-width formats; money as `REAL`; the DB file inside the repo or web root, or copied while open
 - Go/sqlc: generated code edited by hand or out of date with the migrations (`sqlc diff` fails); SQL built with `fmt.Sprintf` instead of parameters
+- Types read back different from the table (§3.1):
+  - SQLAlchemy: plain `DateTime` on SQL Server, or a naive datetime crossing the repository; legacy `Column()`/`session.query()` in new code; `Enum(...)` without `values_callable`.
+  - EF Core: `DateTime` with no UTC converter.
+  - Drizzle: `numeric` turned into a JS `number`; `text({ enum })` with no CHECK.
+  - sqlc: `pgtype.*`, `sql.Null*` or `any` in a repository signature.
