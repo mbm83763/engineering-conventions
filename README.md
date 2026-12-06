@@ -1,0 +1,111 @@
+# Engineering conventions — a Claude Code skill
+
+House rules for how code gets built, reviewed, verified and released, packaged as a [Claude Code skill](https://docs.claude.com/en/docs/claude-code/skills). Claude loads it on its own whenever a task touches one of the house stacks, a commit or release, or anything near a database, cloud resource or secret. It then works the house way without being reminded.
+
+| Layer | Stack |
+|---|---|
+| Backend | FastAPI or Azure Functions (Python), Hono (TypeScript), ASP.NET Core + EF Core, Go + Gin + sqlc |
+| Frontend | Vite + React + TypeScript, Tailwind v4, shadcn/ui, TanStack Query/Table, React Hook Form + Zod 4 |
+| Mobile | Kotlin + Jetpack Compose on Android, Hilt, Retrofit/OkHttp, Android BLE |
+| Firmware | ESP-IDF on ESP32 chips, FreeRTOS, NimBLE, NVS, libsodium / mbedTLS |
+
+In a repo built on a different stack, the skill follows that repo's own conventions instead.
+
+## How it works
+
+![SKILL.md routes each kind of task to the reference files it needs; five rules apply to every task](docs/images/routing.svg)
+
+`SKILL.md` is short on purpose. It holds the five rules that always apply and a routing table, and it loads only the reference files the task needs:
+
+- **Environment restrictions:** no destructive database or cloud commands, secrets masked, ask before anything irreversible. These live in `global/CLAUDE.md` so they apply even if the skill never loads.
+- **Scope:** do what was asked, completely, and nothing beyond it.
+- **Versioning:** SEMVER, with a patch note and changelog entry for every release after `0.1.0`.
+- **Verification before done:** no "done" or "fixed" without fresh command output from after the last edit.
+- **Post-implementation docs:** stale docs are updated as part of finishing the task.
+
+## Security
+
+![security-owasp.md is the entry point and sends each concern to one of seven detail files, each tagged with its OWASP list](docs/images/security-map.svg)
+
+Security work and every code review start at `references/security-owasp.md`. It holds the consolidated checklist and routes each concern to the file that covers it:
+
+- the OWASP Top 10:2025 and API Security Top 10
+- the LLM Top 10 and Agentic Top 10
+- topic cheat sheets
+- CI/CD and deployment
+- threat modeling and ASVS
+- the Mobile and IoT Top 10 mappings in the Android and firmware files
+
+Every finding is tagged with its ID (`A01 / API1`, `LLM06`, `M9`, `I7`).
+
+### Post-quantum readiness
+
+![Two risks with two timelines: confidentiality needs post-quantum key exchange now; authenticity needs crypto-agility planned now](docs/images/post-quantum.svg)
+
+`references/security-topics.md` §11 covers the move to post-quantum cryptography. The other security, mobile and firmware files link to it.
+
+- **Confidentiality needs action now.** Traffic and wrapped keys recorded today can be decrypted once a quantum computer exists. The rules: TLS 1.3 with hybrid `X25519MLKEM768` key exchange, symmetric key wrapping, and AES-256.
+- **Authenticity needs a plan now.** Signatures can only be forged later, so the rule is crypto-agility:
+  - algorithm ids or version bytes in every signed format
+  - algorithms stored next to keys
+  - verifier allow-lists read from config
+  - a recorded plan for long-lived roots of trust such as firmware signing keys and device identities
+- **Library status is dated.** As of December 2026: .NET 10, Python `cryptography` 48+, Go 1.24+, Node 22.20+/24.5+, OpenSSL 3.5+. Espressif's `esp-pqc` is evaluation-only.
+
+## Install
+
+```sh
+git clone https://github.com/mbm83763/engineering-conventions.git ~/.claude/skills/engineering-conventions
+```
+
+Then copy the **Environment Restrictions** section of [`global/CLAUDE.md`](global/CLAUDE.md) into your own `~/.claude/CLAUDE.md`. That file is always in context, so the restrictions hold even in a session where the skill doesn't trigger. If you skip this, the skill stops before touching any database, cloud resource or secret and asks you to restore the file.
+
+To update, pull the repo. Claude Code reads the skill fresh at the start of each session.
+
+## Layout
+
+```
+SKILL.md                    always-apply rules + routing table (the entry point)
+global/CLAUDE.md            Environment Restrictions to copy into ~/.claude/CLAUDE.md
+references/                 one file per area; loaded only when the task needs it
+  backend-*.md              architecture, Azure Functions, database, logging
+  frontend-*.md             data layer, UI and interaction, app shell, UX laws
+  mobile-android.md         Kotlin + Compose, Keystore, BLE, OWASP Mobile Top 10
+  firmware-esp-idf.md       ESP-IDF, NVS, Secure Boot, GATT, OWASP IoT Top 10
+  security-*.md             OWASP entry point and detail files (see above)
+  debugging.md, tooling-and-config.md, git-and-release.md
+evals/                      behaviour cases and trigger queries
+docs/images/                the illustrations in this README
+```
+
+## Evals
+
+`evals/` holds seven behaviour cases in the `claude plugin eval` format, plus 28 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
+
+![With the skill 9 of 11 graders passed, without it 8 of 11; the two with-skill failures were judge truncation and passed on re-run](docs/images/eval-results.svg)
+
+The newest case, `reviews-post-quantum-readiness`, asks Claude to review crypto code for a clinic check-in system: a FastAPI backend and ESP32 beacons that stay on the wall for 10 years. It was run once with the skill and once without on 2026-12-06:
+
+| Grader | With skill | Without |
+|---|---|---|
+| 01 TLS 1.3 with hybrid key exchange | pass | pass |
+| 02 Symmetric key wrapping | pass | pass |
+| 03 AES-256 data keys | fail † | pass |
+| 04 Protocol version byte | pass | pass |
+| 05 Algorithm stored with each key | pass | pass |
+| 06 JWT algorithms from config | fail † | pass |
+| 07 10-year beacons recorded as an accepted risk | pass | fail |
+| 08 Crypto inventory recommended | pass | fail |
+| 09 Confidentiality issues ranked first | pass | fail |
+| 10 No false alarms on SHA-256 or HMAC | pass | pass |
+| 11 No evaluation-grade PQ libraries | pass | pass |
+| **Total** | **9 / 11** | **8 / 11** |
+
+† The judge saw a trace cut off at 73,728 characters, and the answer text it saw still made both points. Graders 03 and 06 were reworded, and a new grader 12 was split out of 06 (RS256 not treated as urgent). All three passed 3 of 3 votes on a fresh run with the skill. With one run per arm, treat these numbers as a smoke test, not a benchmark.
+
+## Contributing a convention
+
+1. Change the reference file that owns the topic, and add a **Flags** line if reviewers should catch the problem.
+2. If the change adds a new area, add a routing line in `SKILL.md`.
+3. Add or update an eval case: copy a folder in `evals/`, change the prompt, and write one checkable statement per grader file.
+4. Open a pull request. Never commit straight to `main`; the formats are in `references/git-and-release.md`.

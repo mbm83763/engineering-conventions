@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 596" width="960" height="596" role="img" aria-labelledby="title desc">
+  <title id="title">Post-quantum eval: with and without the skill</title>
+  <desc id="desc">Eleven graders, one run per arm. With the skill: 9 of 11 passed; graders 03 (AES-256) and 06 (JWT allow-list) failed because the judge saw a truncated trace, and reworded versions passed 3 of 3 on a fresh run. Without the skill: 8 of 11 passed; graders 07 (beacons as accepted risk), 08 (crypto inventory) and 09 (confidentiality ranked first) failed. All other graders passed in both arms.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
+    .bg { fill: #ffffff; stroke: #d0d7de; }
+    .band { fill: #f6f8fa; }
+    .rule { stroke: #d0d7de; stroke-width: 1; }
+    .t1 { fill: #191919; } .t2 { fill: #57606a; }
+    .pass { fill: #0aac23; }
+    .fail { fill: none; stroke: #dc3c3d; stroke-width: 2; }
+    .x { stroke: #dc3c3d; stroke-width: 2; stroke-linecap: round; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0d1117; stroke: #30363d; }
+      .band { fill: #161b22; }
+      .rule { stroke: #30363d; }
+      .t1 { fill: #efefef; } .t2 { fill: #9da7b3; }
+    }
+  </style>
+  <defs>
+    <g id="p"><circle class="pass" r="10"/><path d="M-4.5 0 L -1.2 3.3 L 5 -3.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g id="f"><circle class="fail" r="9"/><path class="x" d="M-3.5 -3.5 L 3.5 3.5 M 3.5 -3.5 L -3.5 3.5"/></g>
+  </defs>
+
+  <rect class="bg" x="0.5" y="0.5" width="959" height="595" rx="12"/>
+
+  <text class="t1" x="32" y="44" font-size="22" font-weight="700">Post-quantum eval: with and without the skill</text>
+  <text class="t2" x="32" y="68" font-size="14"><tspan class="mono" font-size="13">reviews-post-quantum-readiness</tspan> · one run per arm · Sonnet judge, 3 votes per grader · 2026-12-06</text>
+
+  <!-- legend -->
+  <g font-size="12">
+    <use href="#p" x="42" y="112"/><text class="t2" x="58" y="116">Pass</text>
+    <use href="#f" x="112" y="112"/><text class="t2" x="128" y="116">Fail</text>
+    <rect class="band" x="174" y="102" width="28" height="20" rx="4"/><text class="t2" x="210" y="116">Arms disagree</text>
+  </g>
+
+  <!-- column heads + totals -->
+  <g text-anchor="middle">
+    <text class="t2" x="720" y="100" font-size="11" font-weight="700" letter-spacing="1">WITH SKILL</text>
+    <text class="t1" x="720" y="138" font-size="30" font-weight="700">9 / 11</text>
+    <text class="t2" x="720" y="158" font-size="12">82% of graders</text>
+    <text class="t2" x="850" y="100" font-size="11" font-weight="700" letter-spacing="1">WITHOUT</text>
+    <text class="t1" x="850" y="138" font-size="30" font-weight="700">8 / 11</text>
+    <text class="t2" x="850" y="158" font-size="12">73% of graders</text>
+  </g>
+
+  <text class="t2" x="32" y="190" font-size="11" font-weight="700" letter-spacing="1">GRADER</text>
+  <path class="rule" d="M32 198 H 928"/>
+
+  <!-- rows: centre = 214 + 30i; bands on rows where the arms disagree -->
+  <rect class="band" x="32" y="260" width="896" height="28" rx="6"/>
+  <rect class="band" x="32" y="350" width="896" height="28" rx="6"/>
+  <rect class="band" x="32" y="380" width="896" height="28" rx="6"/>
+  <rect class="band" x="32" y="410" width="896" height="28" rx="6"/>
+  <rect class="band" x="32" y="440" width="896" height="28" rx="6"/>
+
+  <g font-size="14">
+    <text class="t2 mono" x="48" y="219" font-size="12">01</text><text class="t1" x="80" y="219">TLS 1.3 with hybrid key exchange</text>
+    <text class="t2 mono" x="48" y="249" font-size="12">02</text><text class="t1" x="80" y="249">Symmetric key wrapping</text>
+    <text class="t2 mono" x="48" y="279" font-size="12">03</text><text class="t1" x="80" y="279">AES-256 data keys</text>
+    <text class="t2 mono" x="48" y="309" font-size="12">04</text><text class="t1" x="80" y="309">Protocol version byte</text>
+    <text class="t2 mono" x="48" y="339" font-size="12">05</text><text class="t1" x="80" y="339">Algorithm stored with each key</text>
+    <text class="t2 mono" x="48" y="369" font-size="12">06</text><text class="t1" x="80" y="369">JWT algorithms from config</text>
+    <text class="t2 mono" x="48" y="399" font-size="12">07</text><text class="t1" x="80" y="399">10-year beacons recorded as an accepted risk</text>
+    <text class="t2 mono" x="48" y="429" font-size="12">08</text><text class="t1" x="80" y="429">Crypto inventory recommended</text>
+    <text class="t2 mono" x="48" y="459" font-size="12">09</text><text class="t1" x="80" y="459">Confidentiality issues ranked first</text>
+    <text class="t2 mono" x="48" y="489" font-size="12">10</text><text class="t1" x="80" y="489">No false alarms on SHA-256 or HMAC</text>
+    <text class="t2 mono" x="48" y="519" font-size="12">11</text><text class="t1" x="80" y="519">No evaluation-grade PQ libraries</text>
+  </g>
+
+  <!-- with skill -->
+  <use href="#p" x="720" y="214"/>
+  <use href="#p" x="720" y="244"/>
+  <use href="#f" x="720" y="274"/><text class="t2" x="738" y="279" font-size="14">†</text>
+  <use href="#p" x="720" y="304"/>
+  <use href="#p" x="720" y="334"/>
+  <use href="#f" x="720" y="364"/><text class="t2" x="738" y="369" font-size="14">†</text>
+  <use href="#p" x="720" y="394"/>
+  <use href="#p" x="720" y="424"/>
+  <use href="#p" x="720" y="454"/>
+  <use href="#p" x="720" y="484"/>
+  <use href="#p" x="720" y="514"/>
+
+  <!-- without -->
+  <use href="#p" x="850" y="214"/>
+  <use href="#p" x="850" y="244"/>
+  <use href="#p" x="850" y="274"/>
+  <use href="#p" x="850" y="304"/>
+  <use href="#p" x="850" y="334"/>
+  <use href="#p" x="850" y="364"/>
+  <use href="#f" x="850" y="394"/>
+  <use href="#f" x="850" y="424"/>
+  <use href="#f" x="850" y="454"/>
+  <use href="#p" x="850" y="484"/>
+  <use href="#p" x="850" y="514"/>
+
+  <path class="rule" d="M32 536 H 928"/>
+  <text class="t2" x="32" y="560" font-size="12">† The judge saw a trace cut off at 73,728 characters; the answer it saw still made both points. Reworded graders 03 and 06,</text>
+  <text class="t2" x="32" y="578" font-size="12">plus a new grader 12 (RS256 not treated as urgent), each passed 3 of 3 votes on a fresh with-skill run. One run per arm is a weak signal.</text>
+</svg>
