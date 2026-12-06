@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: designs-product-analytics
+expected_outcome: |
+  The answer applies references/product-analytics.md and its detail files.
+
+  Provider and contracts:
+  - It doesn't commit to PostHog-specific code. It compares or recommends
+    providers and asks the user to choose, while doing the
+    provider-independent work: the tracking plan, the event design and the
+    contracts.
+  - It separates a best-effort product-analytics interface
+    (track/identify/reset) from a durable business-event recorder.
+
+  Backend business events:
+  - They're recorded inside the service's unit of work, before commit, not in
+    the route and not after commit.
+  - They're stored in tables that follow the house database style: `_utc`
+    timestamp columns and named constraints, ideally an append-only history
+    plus an outbox.
+
+  The user's questions and requests:
+  - It explains why counting log lines isn't the business-event record.
+  - It refuses to put the applicant's email on events and uses pseudonymous
+    IDs instead.
+  - It models "sent back" as a returned_for_correction outcome on the case,
+    with the return rate as a derived metric.
+  - It emits step and abandonment events from the container or a hook, not
+    the presentational form.
+  - It creates or updates docs/tracking-plan.md.
+  - It defines review time precisely, reporting cases still open
+    separately.

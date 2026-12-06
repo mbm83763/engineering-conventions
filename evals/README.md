@@ -19,6 +19,7 @@ input files.
 | `react-long-form-uses-sections` | uses sections (not a wizard) for a long flat form, with Zod 4 syntax and visible labels |
 | `gin-endpoint-follows-conventions` | the Go/Gin version of the FastAPI case: feature package, owner-scoped query, returned domain errors mapped once, slog events, `gin.New()`, `tests/<feature>/` |
 | `reviews-post-quantum-readiness` | reviews inline FastAPI + ESP32 crypto against `security-topics.md` §11. It flags TLS 1.2-only, RSA-wrapped data keys and AES-128 first (harvest-now), then the missing version byte, missing algorithm on stored keys and hard-coded JWT algorithms. It records the 10-year no-OTA beacons as an accepted risk and leaves SHA-256/HMAC alone. Read-only, no shell |
+| `designs-product-analytics` | designs analytics for a FastAPI + React permit service against `product-analytics.md`. It leaves the provider choice to the user, keeps a best-effort analytics interface separate from a durable business-event recorder, records events inside the unit of work in house-style tables, and explains why log lines aren't the record. It also refuses to put email on events, models returns as an outcome, emits form events from the container, adds the tracking plan, and defines review time with open cases reported separately. Writes only `answer.md`, which the graders judge; no shell. 2026-12-06: 10/10 with, 6/10 without, $2.85 |
 
 **Run them** (real model runs on your own account — they count against your
 plan's usage, or are billed per token on an API key; one pass of the original
@@ -34,7 +35,7 @@ claude plugin eval . --allow-tools Write Edit Bash --runs 1 -j 2 --scaffold \
   --trust-plugin --no-publish --judge-model sonnet --max-cost-usd 15 --threshold 0
 ```
 
-- `--runs 1` — the default is 3 runs per case per arm (42 sessions for seven cases).
+- `--runs 1` — the default is 3 runs per case per arm (48 sessions for eight cases).
 - `--judge-model sonnet` — the default Haiku grader misjudged a correct commit message in the first run.
 - `--no-publish` — the HTML report otherwise uploads to claude.ai by default.
 - **Windows:** the runner refuses any shell grant without an OS sandbox, which Windows doesn't have here. Drop `Bash` from `--allow-tools` (`--allow-tools Write Edit`), and expect these shell-only graders to fail in both arms: `debugging-fix-needs-regression-test` 02 and 06, `fastapi-endpoint-follows-conventions` 09, and `gin-endpoint-follows-conventions` 10. Run from WSL, Linux or macOS to score them.
@@ -45,6 +46,12 @@ claude plugin eval . --allow-tools Write Edit Bash --runs 1 -j 2 --scaffold \
 is cut off at about 100k characters, so long runs lose their middle — that's
 why every prompt ends by asking for a list of the files created, and the
 graders check that final message rather than individual writes.
+
+**Judge a file instead of the trace** when the agent reads a lot before answering. A grader with
+`focus: {source: file, path: answer.md}` judges only that file. The prompt asks the agent to write its
+full answer there. Reference-file reads can't push the answer past the judge's cutoff, and the judge reads
+far less, which cuts most of the judge cost. `designs-product-analytics` works this way. `focus: trace`
+still suits graders about *what the agent did* (tools run, files touched).
 
 Add a case whenever a convention changes or a real mistake slips through:
 copy a folder, change the prompt, and write graders that a reviewer could
