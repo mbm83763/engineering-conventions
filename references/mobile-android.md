@@ -149,7 +149,7 @@ val pinner = CertificatePinner.Builder()
 
 ## 6. Bluetooth LE
 
-**Permissions.** Android 12+ (API 31): `BLUETOOTH_SCAN` with `android:usesPermissionFlags="neverForLocation"` (when the app doesn't derive location from scans) and `BLUETOOTH_CONNECT`. Android 11 and below: `ACCESS_FINE_LOCATION`, declared with `android:maxSdkVersion="30"`. Request at the moment of use with an explanation screen; handle "denied" and "don't ask again" with a path to Settings.
+**Permissions.** Android 12+ (API 31): `BLUETOOTH_SCAN` with `android:usesPermissionFlags="neverForLocation"` (when the app doesn't derive location from scans) and `BLUETOOTH_CONNECT`. Android 11 and below: `ACCESS_FINE_LOCATION`, declared with `android:maxSdkVersion="30"`. **Beacon apps:** `neverForLocation` may stop the system from delivering some beacon advertisements (iBeacon-style formats are reported to be filtered). Test it with your own beacon's advertisement format. If the beacon is filtered, or the app does derive location from scans, drop the flag and keep the location permission on API 31+, with a prominent disclosure and the Play Data safety declaration. Write the decision and its reason in the README. Request at the moment of use with an explanation screen; handle "denied" and "don't ask again" with a path to Settings.
 
 **Scanning.**
 - Filter in the scanner, not in your callback: `ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE_UUID))`.
@@ -271,7 +271,7 @@ finally { gatt.disconnect(); gatt.close() }
 - A `ConnectionSpec` limited to TLS 1.2 or a hand-picked cipher list; a bundled third-party PQ TLS provider
 - A component with `exported="true"` that doesn't need it, or one missing `android:exported`
 - BLE: issuing a GATT op before the previous callback; no timeout on a GATT call; `close()` missing on any path; treating advertisement data as proof; scanning with no filter or no stop; unbounded 133 retries
-- `BLUETOOTH_SCAN` without `neverForLocation` when location isn't derived; location permission requested on API 31+ for BLE alone
+- `BLUETOOTH_SCAN` without `neverForLocation` when location isn't derived and no beacon-filtering reason is documented; location permission requested on API 31+ for BLE alone
 - `Log.*`/`println` in features; logging tokens, nonces, signatures, bodies or PII; the OkHttp logging interceptor in release
 - R8 off or `isDebuggable = true` in release; a signing password in the repo
 - Icon-only buttons without `contentDescription`; touch targets under 48 dp; hard-coded colours
