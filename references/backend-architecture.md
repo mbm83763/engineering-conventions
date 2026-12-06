@@ -176,6 +176,7 @@ func NewGateway(deps Deps) *gin.Engine {
 - **`context.Context` first:** every repository, service and manager method takes `ctx context.Context` as its first parameter and passes it down (`c.Request.Context()` from the route), so cancellation and the request-scoped logger flow through every layer.
 - **Reads are detached by construction:** sqlc returns plain structs with no change tracking, so the "detach" rule is automatic. Writes are separate `UPDATE ... WHERE` queries in `query.sql`, never "load, mutate, save".
 - **Unit of work:** `core/db.WithTx(ctx, db, func(q *sqlc.Queries) error { ... })` — the repository is constructed per transaction from `q.WithTx(tx)`; repositories never call `BeginTx` themselves.
+- **Rows become domain structs in the repository:** `repository.go` maps each sqlc row struct to the `model.go` type: it parses enum strings with `ParseOrderStatus`, applies `.UTC()` to times, and converts nullable fields. sqlc row and params types never appear in `service.go` or `manager.go`. Type overrides go in `sqlc.yaml` (`backend-database.md` §3.1).
 - **Interfaces belong to the consumer:** `service.go` declares the small repository interface it needs (Interface Segregation); `repository.go` provides the concrete type. Tests pass fakes from `tests/fakes/`.
 - **No globals for dependencies:** `core/config`, `core/db` and `core/logging` are created once in `main.go` and passed down; package-level `var db *sql.DB` is a Flag.
 
@@ -197,11 +198,13 @@ func NewGateway(deps Deps) *gin.Engine {
   **Writes are their own method, never "load then mutate the loaded
   object."** Because reads hand back detached objects, there is nothing to
   mutate in place — `update(id, changes)` is a distinct repository method
-  from `get(id)`, and the two are never chained. It does one of:
+  from `get(id)`, and the two are never chained. `changes` is a typed patch
+  (below), never a free-form dict. It does one of:
   - **Default: a bulk/statement update**, translated straight to SQL
     without attaching or tracking anything — `ExecuteUpdateAsync` (EF Core
     7+) or a Core-style `update(Model).where(...).values(**changes)` via
-    `session.execute()` (SQLAlchemy). Use this whenever the write doesn't
+    `session.execute()` (SQLAlchemy), where `changes` is an `OrderPatch`
+    `TypedDict`. Use this whenever the write doesn't
     depend on the row's current in-memory state.
   - **Exception: re-attach**, only when the ORM's tracked-entity behavior
     is actually needed (e.g. a concurrency/version token, or cascading
@@ -209,6 +212,25 @@ func NewGateway(deps Deps) *gin.Engine {
     (SQLAlchemy) or `context.Attach(entity)` + marking specific properties
     modified (EF Core). This path is opt-in per write, not the default, and
     should be commented in code as to why it's needed.
+
+  **Typed in, typed out.** Every repository method's parameters and return
+  type are declared types, so the type checker covers the data boundary
+  and a column-type mistake fails `check`, not production:
+
+  | | Returns | Accepts for writes |
+  |---|---|---|
+  | Python | The `Mapped[...]` model (detached) or a read DTO (Pydantic model / dataclass) | A `TypedDict` patch listing only the updatable fields (`OrderPatch(total=False)`), or a Pydantic create model |
+  | Hono | `typeof order.$inferSelect`, or a `Pick` of it for projections | `Pick<typeof order.$inferInsert, 'status' \| 'note'>`, wrapped in `Partial<>` for patches |
+  | .NET | The entity (`AsNoTracking`) or a read record from `Select(...)` | A record (`OrderPatch`) with only the updatable properties |
+  | Go | A domain struct from `model.go` | A params struct (sqlc's `<Query>Params`, `sqlc.narg()` for optional fields) |
+
+  - **Never across the boundary:**
+    - Python: `dict`, `Row`, `RowMapping`, `Any`, `**kwargs`.
+    - TypeScript: `any`, `Record<string, unknown>`, `as` casts on query results.
+    - .NET: `object`, `dynamic`, `Dictionary<string, object>`.
+    - Go: `map[string]any`, sqlc's `pgtype.*` / `sql.Null*` / `any` fields.
+  - **The patch type is the allow-list.** A field that may not change through this method (`owner_id`, `role`, `balance`) isn't in the patch type, so mass assignment (`security-web-api.md` API3) can't reach the database even if `schema/` lets a field through.
+  - **Values come back as the domain type:** aware UTC datetimes, `Decimal`/decimal strings for money, enum members rather than raw strings, `UUID` rather than `str`. An unknown enum value or a naive timestamp read from the database is an error, not a pass-through. Tool-by-tool setup is in `backend-database.md` §3.1.
 * **service.ts** → business logic; acts as a **Facade** over the repository, adapters, and strategies, so route/manager never talk to those directly. Delegates interchangeable logic (pricing, matching, scoring, notification channel, etc.) to injected **Strategy** classes instead of branching on type. After key state changes, emits domain events (**Observer**) for side effects — email, audit log, webhook — that don't belong inside the core transaction.
 * **manager.ts** → guard checks. Guards are a **Chain of Responsibility**: an
   ordered list of guard handlers, each either passes the request on or
@@ -353,6 +375,15 @@ Apply these on top of the folder structure above. Most are either a naming/schem
   middleware chain against a real (test) database, to catch what unit
   tests with mocked repositories can't: actual query behavior, migrations
   applied correctly, envelope shape on the wire.
+* **One round-trip test per table**, in the integration tests against the local test database:
+  * Write a row of edge values through the repository and read it back. The edge values:
+    * max-length Unicode text, including a non-BMP character;
+    * money at full scale (`12345.6789`);
+    * a UTC timestamp with milliseconds;
+    * every enum member;
+    * `NULL` versus empty on nullable columns.
+  * Assert equality *and* type: the datetime is aware UTC, the amount is a `Decimal`/string, the status is the enum.
+  * This catches every silent default in `backend-database.md` §3.1, so it's written with the table, not after the first bug.
 * Adapters get a fake/in-memory implementation of their interface in
   `tests/fakes/` for use in both unit and integration tests, so tests
   never call real third-party APIs.
