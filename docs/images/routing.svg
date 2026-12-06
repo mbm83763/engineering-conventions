@@ -77,7 +77,7 @@
 
     <rect class="panel" x="32" y="350" width="248" height="36" rx="8"/>
     <circle class="g-any" cx="50" cy="368" r="5"/>
-    <text class="t1" x="64" y="372.5">Setup, linters, config</text>
+    <text class="t1" x="64" y="372.5">Setup, config, event tracking</text>
 
     <rect class="panel" x="32" y="398" width="248" height="36" rx="8"/>
     <circle class="g-any" cx="50" cy="416" r="5"/>
@@ -122,7 +122,7 @@
   <circle class="g-any" cx="578" cy="382" r="5"/>
   <text class="t1" x="590" y="386.5" font-size="13" font-weight="700">Any stack</text>
   <text class="t2 mono" x="578" y="406" font-size="12">debugging · tooling-and-config · git-and-release</text>
-  <text class="t2 mono" x="578" y="422" font-size="12">product-analytics-house (+ product-analytics skill)</text>
+  <text class="t2 mono" x="578" y="422" font-size="12">product-analytics · analytics-* (4 files)</text>
 
   <rect class="panel" x="560" y="438" width="368" height="50" rx="8"/>
   <circle class="g-sec" cx="578" cy="454" r="5"/>
