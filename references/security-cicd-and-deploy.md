@@ -82,7 +82,7 @@ resources. It flags and recommends; a human runs the release.
 - **Secrets via Key Vault references**, not plaintext App Settings. The app reads them as env vars; the values live in Key Vault, reached through the app's managed identity.
 - **Scope the managed identity** to exactly the resources it uses (this Key Vault, this storage account), not a broad subscription/resource-group role. Least privilege for the runtime identity.
 - **Disable SCM/FTP basic auth.** Turn off `basicPublishingCredentials` for both `scm` and `ftp`; deploy via OIDC from CI, not a downloaded publish profile.
-- **HTTPS-only on, minimum TLS 1.2+.** `httpsOnly: true`; no plaintext listener.
+- **HTTPS-only on, minimum TLS 1.3 where every client supports it.** App Service supports a 1.3 minimum (`minTlsVersion: '1.3'`). Keep 1.2 only for a named client that needs it, and record the reason. `httpsOnly: true`; no plaintext listener. A 1.3 minimum doesn't by itself force post-quantum key exchange: the App Service front end picks the groups. Record what it offers in the crypto inventory (`security-topics.md` §11).
 - **Private networking where the app is internal.** VNet integration + private endpoints so the app and its backing services aren't publicly reachable when they don't need to be.
 - **No debug/diagnostic endpoints or remote debugging** enabled in a non-local slot (A02).
 
@@ -90,7 +90,7 @@ resources. It flags and recommends; a human runs the release.
 - A connection string or key as a plaintext App Setting instead of a Key Vault reference
 - Managed identity with a broad role (Contributor/Owner at subscription or RG scope)
 - SCM or FTP basic publishing credentials left enabled
-- `httpsOnly` off, or minimum TLS below 1.2
+- `httpsOnly` off, or minimum TLS below 1.2; a 1.2 minimum with no named client and recorded reason
 - A public endpoint on a service that only needs internal reach
 
 ---

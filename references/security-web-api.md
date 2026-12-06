@@ -180,6 +180,9 @@ app.UseHttpsRedirection();
 | Python (pip) | hashed `requirements.txt` | `pip install --require-hashes -r requirements.txt` | `pip-audit -r requirements.txt` |
 | Node | `package-lock.json` / `pnpm-lock.yaml` | `npm ci` / `pnpm install --frozen-lockfile` | `npm audit --omit=dev` / `pnpm audit --prod` |
 | .NET | `packages.lock.json` (`RestorePackagesWithLockFile`) | `dotnet restore --locked-mode` | `dotnet list package --vulnerable --include-transitive` |
+| Go | `go.sum` (+ `GOFLAGS=-mod=readonly` in CI) | `go mod download && go mod verify` | `govulncheck ./...` (reports only vulnerable code that's actually reachable) |
+| Android (Gradle) | `gradle/verification-metadata.xml` (dependency verification) + version catalog + wrapper checksum (`distributionSha256Sum`) | `./gradlew --dependency-verification strict build` | OWASP `dependency-check` Gradle plugin, or the platform's dependency scanning (Dependabot / Renovate) |
+| ESP-IDF | `dependencies.lock` (component manager) + a pinned IDF version | `idf.py reconfigure` with the lockfile committed (fails on drift) | Espressif security advisories for the pinned IDF; the `esp-idf-sbom` tool (generate an SPDX SBOM for the project, then run its vulnerability `check` against it) |
 
 - A new dependency is a decision, not a reflex. Prefer the stdlib or a package already present. Check that it's maintained and is the real name (typosquats such as `requets` or `python-dateutils`). Check its install scripts (`postinstall`) for Node.
 - Pin base images and CI actions to a version or digest (`actions/checkout@<sha>`), never `latest`/`main`.
@@ -190,6 +193,8 @@ app.UseHttpsRedirection();
 - Ranges loosened in a manifest (`*`, `latest`, `>=` with no upper bound)
 - A known high/critical advisory left unaddressed without a comment
 - CI using `npm install` / unfrozen sync instead of the frozen install
+- Go: a `replace` directive pointing at a local path or fork with no comment; `go.sum` entries deleted to "fix" a build
+- Gradle: dependency verification off, or a repository added (`maven { url ... }`) without content filtering
 
 ---
 
@@ -198,15 +203,16 @@ app.UseHttpsRedirection();
 - **Passwords:** Argon2id (preferred) or bcrypt. Parameters and per-stack code are in `security-topics.md` §1.
 - **Access-granting values** (reset tokens, API keys, session IDs, invite codes) come from a CSPRNG only.
 - **Comparisons of secrets/signatures** are constant-time.
-- **Encryption at rest** uses an authenticated mode (AES-GCM) via a vetted library or a platform feature (TDE, KMS envelope encryption). Keys come from `app/core/secrets.ts` / a secrets manager. Never write custom crypto.
-- TLS on every hop that leaves the process, including service-to-service calls and DB connections (`sslmode=require`, `Encrypt=True`).
+- **Encryption at rest** uses an authenticated mode (AES-256-GCM) via a vetted library or a platform feature (TDE, KMS envelope encryption with a **symmetric** key-encryption key). Keys come from `app/core/secrets.ts` / a secrets manager. Never write custom crypto.
+- TLS on every hop that leaves the process, including service-to-service calls and DB connections (`sslmode=require`, `Encrypt=True`). Prefer **TLS 1.3**, and never pin a version, cipher or group list that drops TLS 1.3 or the hybrid post-quantum group `X25519MLKEM768`.
+- **Post-quantum readiness and crypto-agility** (harvest-now-decrypt-later, algorithm ids in formats, algorithms stored with keys, the crypto inventory): `security-topics.md` §11.
 - Sensitive data (card numbers, national IDs, credentials) is minimized: don't store what you don't need, mask on display, and keep it out of URLs, which end up in logs and history.
 
 | Need | Python | TypeScript (Node) | .NET |
 |---|---|---|---|
 | Random token | `secrets.token_urlsafe(32)` | `randomBytes(32).toString('base64url')` | `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` |
 | Constant-time compare | `hmac.compare_digest(a, b)` | `timingSafeEqual(a, b)` — equal-length `Buffer`s only; compare lengths first or compare digests | `CryptographicOperations.FixedTimeEquals(a, b)` |
-| AEAD encryption | `cryptography` `AESGCM`, random 12-byte nonce per message | `createCipheriv('aes-256-gcm', key, iv)` + `getAuthTag()` | `AesGcm` |
+| AEAD encryption | `cryptography` `AESGCM` with a 32-byte key, random 12-byte nonce per message | `createCipheriv('aes-256-gcm', key, iv)` + `getAuthTag()` | `AesGcm` |
 | Store a token for lookup | store `sha256(token)`, never the token | same | same |
 
 ```python
@@ -227,6 +233,7 @@ if not hmac.compare_digest(hashlib.sha256(provided.encode()).hexdigest(), row.to
 - `random`, `Math.random`, or `new Random()` producing anything security-relevant
 - Plaintext tokens stored where a hash would do
 - Sensitive values in query strings or path segments
+- TLS capped at 1.2, or a cipher/group list that excludes the hybrid PQ group; data keys wrapped with RSA/ECDH; AES-128 chosen for new encryption (`security-topics.md` §11)
 
 ---
 
@@ -328,10 +335,11 @@ if result.rowcount != 1:
 ## A07 Authentication Failures
 
 - Auth is centralized in `auth.middleware.ts` (API item 9). Features never parse credentials themselves.
-- **JWT:** pin the expected algorithm(s), reject `none`, and verify signature, `exp`, `nbf`, `iss`, and `aud` on every request. Keep clock skew small. Access tokens are short-lived. Refresh tokens rotate on use, and a reused refresh token revokes the whole family (`security-topics.md` §2).
+- **JWT:** pin the expected algorithm(s) as an allow-list from config (never taken from the token), reject `none`, and verify signature, `exp`, `nbf`, `iss`, and `aud` on every request. Keep clock skew small. Access tokens are short-lived. Refresh tokens rotate on use, and a reused refresh token revokes the whole family (`security-topics.md` §2).
 - **Credential endpoints** (login, OTP, reset) get strict per-account *and* per-IP limits (`security-topics.md` §5). They return generic errors: "invalid credentials", never "user not found".
 - **Recovery** never reveals whether an account exists. Reset tokens are single-use, short-lived, and stored hashed (A04).
 - **MFA:** for sensitive operations, step up to MFA even inside an existing session.
+- **Post-quantum:** RS256/ES256 tokens are fine for now: they're short-lived and verified in real time. When the IdP or your own issuer moves to ML-DSA (RFC 9964), adding it is a change to the config allow-list, with old and new accepted side by side during the rollout (`security-topics.md` §11).
 
 ```python
 # PyJWT
@@ -341,7 +349,7 @@ claims = jwt.decode(token, key)  # algorithms not pinned
 # safe
 claims = jwt.decode(
     token, key,
-    algorithms=["RS256"],
+    algorithms=settings.jwt_algorithms,  # allow-list from config, e.g. ["RS256"]
     audience=settings.jwt_audience,
     issuer=settings.jwt_issuer,
     leeway=30,
@@ -351,7 +359,7 @@ claims = jwt.decode(
 ```ts
 // Hono — jose
 const { payload } = await jwtVerify(token, JWKS, {
-  algorithms: ['RS256'], issuer: env.JWT_ISSUER, audience: env.JWT_AUDIENCE, clockTolerance: 30,
+  algorithms: env.JWT_ALGORITHMS, issuer: env.JWT_ISSUER, audience: env.JWT_AUDIENCE, clockTolerance: 30,
 });
 ```
 ```csharp
@@ -360,7 +368,7 @@ o.TokenValidationParameters = new TokenValidationParameters {
     ValidateIssuer = true, ValidIssuer = cfg.Issuer,
     ValidateAudience = true, ValidAudience = cfg.Audience,
     ValidateLifetime = true, ClockSkew = TimeSpan.FromSeconds(30),
-    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
+    ValidAlgorithms = cfg.Algorithms, // allow-list from config, e.g. [SecurityAlgorithms.RsaSha256]
 };
 ```
 

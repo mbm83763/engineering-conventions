@@ -32,13 +32,17 @@ consolidated review checklist. The detail lives in four sibling files.
 
 | Working on | Load |
 |---|---|
-| Any endpoint, repository, adapter, webhook, auth, query, OAuth/OIDC flow, or outbound call | `security-web-api.md` — OWASP Top 10:2025 (A01–A10) + API Security Top 10:2023 (API1–API10), unsafe/safe code for FastAPI, Hono, EF Core |
+| Any endpoint, repository, adapter, webhook, auth, query, OAuth/OIDC flow, or outbound call | `security-web-api.md` — OWASP Top 10:2025 (A01–A10) + API Security Top 10:2023 (API1–API10), unsafe/safe code for FastAPI, Hono, EF Core (the same controls apply to Gin: owner-scoped sqlc queries, `binding` validation, middleware for auth and rate limits) |
 | Prompts, model calls, model-output parsing, tools, sub-agents, memory, retrieval, guards/critics | `security-llm-agentic.md` — LLM Top 10:2025 (LLM01–LLM10) + Agentic Top 10:2026 (ASI01–ASI10), reference design table |
 | Passwords, sessions/JWT/refresh tokens, file uploads, headers/CSP, rate limits, error responses, security logging, secrets in code | `security-topics.md` §1–8 |
 | React/Vite pages: rendering untrusted content, URLs/redirects, token storage, CSRF, env vars, build output | `security-topics.md` §9 |
+| Post-quantum readiness, TLS versions/groups, key wrapping, crypto-agility (algorithm ids, algorithms stored with keys), the crypto inventory | `security-topics.md` §11 |
 | Parsing untrusted XML/documents/CSV (incl. XXE, SVG/DOCX/XLSX, entity-expansion DoS, spreadsheet formula injection) | `security-topics.md` §10 |
 | CI/CD pipelines, pipeline secrets, container images, Azure App Service config, edge/proxy & request smuggling | `security-cicd-and-deploy.md` |
 | Planning a feature, picking ASVS depth, writing security tests, running scanners | `security-threat-model-and-tests.md` |
+| Android app: token/secret storage, network security config, exported components, WebViews, BLE pairing and permissions, release hardening | `mobile-android.md` §4–6 and §11 — OWASP Mobile Top 10:2024 (M1–M10) / MASVS mapping. The API it calls is still reviewed with `security-web-api.md` |
+| ESP32 firmware: key storage, flash encryption, Secure Boot, BLE GATT input, OTA, debug interfaces | `firmware-esp-idf.md` §5–7 and §11 — OWASP IoT Top 10 (I1–I10) mapping |
+| A protocol between devices (phone ↔ peripheral ↔ API): challenge-response, signatures, replay | `firmware-esp-idf.md` §9 for the device side, `security-web-api.md` A04/A07 for the server side, and a threat model (`security-threat-model-and-tests.md` §1–2) covering every hop |
 | Any review | This file's §3, plus the detail file(s) for what the change touches |
 
 Load the detail file **alongside** the layer file (`backend-architecture.md`,
@@ -77,6 +81,7 @@ Quick pass for any review. Each line names its source.
 **Crypto & secrets**
 - [ ] Argon2id/bcrypt for passwords; CSPRNG tokens stored hashed; constant-time compares (A04, topics §1)
 - [ ] Secrets only via the single loader, masked types, never logged or bundled (topics §8, §9)
+- [ ] TLS 1.3 with the hybrid PQ group not excluded; data keys wrapped symmetrically; AES-256 for new encryption; algorithm ids in formats and stored with keys; crypto inventory updated (A04, topics §11)
 
 **Configuration & errors**
 - [ ] Debug/docs gated to local; security headers + CSP set; CORS explicit (A02, topics §4)
@@ -107,7 +112,7 @@ Quick pass for any review. Each line names its source.
 - [ ] No event data interpolated into pipeline shell steps; job token least-privilege; actions/workflows pinned to SHA (A03)
 - [ ] Cloud auth via OIDC with repo+ref-scoped trust; no long-lived secret in CI; logs/artifacts secret-scanned (A03)
 - [ ] Image runs non-root, base pinned by digest, no secrets in layers, scanned in CI (A03)
-- [ ] App Service: Key Vault references, scoped managed identity, SCM/FTP basic auth off, HTTPS-only + TLS ≥ 1.2 (A02)
+- [ ] App Service: Key Vault references, scoped managed identity, SCM/FTP basic auth off, HTTPS-only + TLS 1.3 minimum (1.2 only for a named client) (A02)
 - [ ] `no-store` on dynamic/authed responses; inbound header/read timeout set; in-container proxy (if any) rejects CL+TE (A08 / A10)
 
 **Verification** (`security-threat-model-and-tests.md`)
@@ -130,6 +135,19 @@ Quick pass for any review. Each line names its source.
 | A08 Software or Data Integrity Failures | API8 Security Misconfiguration | LLM08 Vector & Embedding Weaknesses | ASI08 Cascading Failures |
 | A09 Security Logging & Alerting Failures | API9 Improper Inventory Management | LLM09 Misinformation | ASI09 Human-Agent Trust Exploitation |
 | A10 Mishandling of Exceptional Conditions | API10 Unsafe Consumption of APIs | LLM10 Unbounded Consumption | ASI10 Rogue Agents |
+
+| Mobile Top 10:2024 (`mobile-android.md` §11) | IoT Top 10:2018 (`firmware-esp-idf.md` §11) |
+|---|---|
+| M1 Improper Credential Usage | I1 Weak, Guessable, or Hardcoded Passwords |
+| M2 Inadequate Supply Chain Security | I2 Insecure Network Services |
+| M3 Insecure Authentication/Authorization | I3 Insecure Ecosystem Interfaces |
+| M4 Insufficient Input/Output Validation | I4 Lack of Secure Update Mechanism |
+| M5 Insecure Communication | I5 Use of Insecure or Outdated Components |
+| M6 Inadequate Privacy Controls | I6 Insufficient Privacy Protection |
+| M7 Insufficient Binary Protections | I7 Insecure Data Transfer and Storage |
+| M8 Security Misconfiguration | I8 Lack of Device Management |
+| M9 Insecure Data Storage | I9 Insecure Default Settings |
+| M10 Insufficient Cryptography | I10 Lack of Physical Hardening |
 
 **Severity when tagging findings:**
 - **CRITICAL:** remotely exploitable data exposure or unauthorized action.

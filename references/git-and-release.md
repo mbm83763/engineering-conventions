@@ -14,6 +14,7 @@ formats say what those look like when it does.
 3. [Pull requests](#3-pull-requests)
 4. [Patch notes](#4-patch-notes)
 5. [Changelog entries](#5-changelog-entries)
+6. [Monorepos](#6-monorepos)
 - [Flags](#flags)
 
 ---
@@ -162,6 +163,18 @@ patch note is in `docs/patch-notes/`.
 - The entry says whether the release needs action (config, SQL, deploy order) — that's what readers scan for.
 - Fixes start with "Fixes …" and name the symptom users saw.
 
+## 6. Monorepos
+
+One repository holding several deployables (e.g. `backend/`, `web/`,
+`mobile/`, `firmware/`) that ship together.
+
+- **One version for the whole repo** by default: a root `VERSION` file is the source of truth (`SKILL.md` → Version source of truth), and each package's manifest (`package.json` `version`, Android `versionName`, the firmware's `PROJECT_VER`, the Go build's `-ldflags "-X .../core.Version=..."`) is derived from it or updated in the same commit. Android's `versionCode` is a separate, ever-increasing integer — derive it from the version (`major*10000 + minor*100 + patch`) rather than hand-bumping it.
+- **Independent versions only when packages really release separately** (e.g. firmware ships on its own schedule): then each package has its own `VERSION`, its own `docs/patch-notes/<package>/<version>.md`, and its own section in `CHANGELOG.md` (`## firmware 0.3.1`). Decide this once, in the README; don't mix the two models.
+- **Compatibility between packages is part of the release.** When one package depends on another's contract (the app on an API, the API on a device protocol), the patch note's `Behaviour to know` states the minimum compatible version of the other side, and a breaking contract change follows the same rules as an API version bump (`backend-architecture.md` items 2 and 12).
+- **Commit summaries name the affected area in words, not a prefix:** "Sign check-in challenges with Ed25519 on the beacon", "Show the projected offset on the mobile home screen". The format in §2 is unchanged — no `feat(firmware):` scopes.
+- **One change, one commit, across packages:** a protocol change that touches the API, the app and the firmware is one branch and one squashed release commit, so `main` never holds one side of a contract without the other.
+- **CI is path-filtered per package** but the root `check` runs everything before a release (`tooling-and-config.md` §1).
+
 ---
 
 ## Flags
@@ -176,3 +189,4 @@ patch note is in `docs/patch-notes/`.
 - A fix's patch note with no root cause
 - Upgrade steps missing for a release that needs config or SQL changes
 - A changelog not newest-first, or an entry with no patch-note link
+- Monorepo: package manifests whose versions disagree with the root `VERSION`; a contract change merged on one side only; a hand-bumped Android `versionCode` that went backwards

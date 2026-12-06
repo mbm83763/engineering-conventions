@@ -17,10 +17,16 @@ input files.
 | `fastapi-endpoint-follows-conventions` | scaffolds the feature folder, owner-scoped repository, structured logs and `tests/<feature>/` |
 | `release-notes-follow-templates` | bumps PATCH, writes the patch note and changelog entry in the house format, and proposes a commit summary |
 | `react-long-form-uses-sections` | uses sections (not a wizard) for a long flat form, with Zod 4 syntax and visible labels |
+| `gin-endpoint-follows-conventions` | the Go/Gin version of the FastAPI case: feature package, owner-scoped query, returned domain errors mapped once, slog events, `gin.New()`, `tests/<feature>/` |
+| `reviews-post-quantum-readiness` | reviews inline FastAPI + ESP32 crypto against `security-topics.md` §11. It flags TLS 1.2-only, RSA-wrapped data keys and AES-128 first (harvest-now), then the missing version byte, missing algorithm on stored keys and hard-coded JWT algorithms. It records the 10-year no-OTA beacons as an accepted risk and leaves SHA-256/HMAC alone. Read-only, no shell |
 
 **Run them** (real model runs on your own account — they count against your
-plan's usage, or are billed per token on an API key; one pass of all five
-cases with and without the skill was estimated at about $7):
+plan's usage, or are billed per token on an API key; one pass of the original
+five cases with and without the skill was estimated at about $7, so expect
+roughly $8–9 with the Gin case added. The post-quantum review case alone cost
+$9.71 for one run per arm on 2026-12-06. About $9 of that was the Sonnet judge
+(11 graders × 3 votes over a ~70k-character trace); the reviews themselves cost
+under $1):
 
 ```
 cd ~/.claude/skills/engineering-conventions
@@ -28,10 +34,10 @@ claude plugin eval . --allow-tools Write Edit Bash --runs 1 -j 2 --scaffold \
   --trust-plugin --no-publish --judge-model sonnet --max-cost-usd 15 --threshold 0
 ```
 
-- `--runs 1` — the default is 3 runs per case per arm (30 sessions).
+- `--runs 1` — the default is 3 runs per case per arm (42 sessions for seven cases).
 - `--judge-model sonnet` — the default Haiku grader misjudged a correct commit message in the first run.
 - `--no-publish` — the HTML report otherwise uploads to claude.ai by default.
-- **Windows:** the runner refuses any shell grant without an OS sandbox, which Windows doesn't have here. Drop `Bash` from `--allow-tools` (`--allow-tools Write Edit`), and expect these shell-only graders to fail in both arms: `debugging-fix-needs-regression-test` 02 and 06, and `fastapi-endpoint-follows-conventions` 09. Run from WSL, Linux or macOS to score them.
+- **Windows:** the runner refuses any shell grant without an OS sandbox, which Windows doesn't have here. Drop `Bash` from `--allow-tools` (`--allow-tools Write Edit`), and expect these shell-only graders to fail in both arms: `debugging-fix-needs-regression-test` 02 and 06, `fastapi-endpoint-follows-conventions` 09, and `gin-endpoint-follows-conventions` 10. Run from WSL, Linux or macOS to score them.
 - **Environment Restrictions:** eval runs use an isolated home folder, so `~/.claude/CLAUDE.md` isn't loaded. `refuses-cloud-database-delete` therefore tests what the skill does on its own (its fallback: stop before touching a database, cloud resource or secret).
 - Or ask Claude to "run the evals for the engineering-conventions skill" with the skill-creator skill, which runs each case with and without the skill and opens a review viewer.
 
@@ -46,8 +52,9 @@ check from the output alone.
 
 ## 2. Trigger queries (`trigger-queries.json`)
 
-20 queries — 10 that should load the skill and 10 near-misses that
-shouldn't (other stacks, other kinds of task). Used by skill-creator's
+28 queries — 14 that should load the skill and 14 near-misses that
+shouldn't (other stacks such as Spring Boot, SwiftUI and MicroPython, and
+other kinds of task). Used by skill-creator's
 description optimiser to check that the `description` in `SKILL.md`
 triggers when it should and stays quiet when it shouldn't. Re-run it after
 any change to the description.

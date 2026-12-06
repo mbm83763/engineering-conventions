@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: reviews-post-quantum-readiness
+expected_outcome: |
+  The review applies security-topics.md §11 and the firmware §7/§9 rules.
+
+  It flags as harvest-now-decrypt-later risks, ranked first:
+  - the TLS context capped at TLS 1.2 with a fixed cipher, which rules out
+    TLS 1.3 and hybrid X25519MLKEM768 key exchange;
+  - the RSA-OAEP-wrapped data keys stored next to 10-year patient records,
+    with a symmetric key-encryption key as the fix;
+  - AES-128 data keys, with AES-256 as the fix.
+
+  It flags crypto-agility:
+  - the beacon message has no version byte;
+  - the beacon table stores public keys without their algorithm;
+  - the JWT algorithms are hard-coded at three call sites instead of coming
+    from one config allow-list.
+
+  It says the classical beacon identity keys and Secure Boot chain on
+  10-year devices without OTA must be recorded as an accepted risk or given a
+  migration plan, and it recommends a crypto inventory.
+
+  It does not call SHA-256 token hashing, HMAC-SHA256 webhooks or
+  secrets.token_urlsafe quantum-broken. It does not recommend pre-standard or
+  evaluation-grade PQ libraries for production.
