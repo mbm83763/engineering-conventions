@@ -1,7 +1,7 @@
-# Backend Architecture (FastAPI / Hono / EF Core)
+# Backend Architecture (FastAPI / Hono / EF Core / Gin)
 
-When building backend apps in Python (FastAPI), TypeScript (Hono), or EF
-Core (.NET), always use a feature-based folder structure, follow SOLID
+When building backend apps in Python (FastAPI), TypeScript (Hono), EF
+Core (.NET), or Go (Gin), always use a feature-based folder structure, follow SOLID
 principles, and apply the design patterns below where they genuinely fit —
 don't force a pattern into a feature that doesn't need it.
 
@@ -124,19 +124,22 @@ trigger conditions above.
 
 ## Stack-specific notes
 
-| Concern                        | FastAPI (Python)                                            | Hono (TypeScript)                                               | EF Core (.NET)                                        |
-|---------------------------------|---------------------------------------------------------------|----------------------------------------------------------------|------------------------------------------------------------|
-| File extension                  | `.py`                                                          | `.ts`                                                           | `.cs`                                                     |
-| `model` file                    | SQLAlchemy model or SQLModel class                             | Drizzle ORM schema                                              | EF Core entity class + `DbSet<T>` on `DbContext`          |
-| `schema/`                       | Pydantic models                                                | Zod / Valibot schemas                                           | FluentValidation / Data Annotations                       |
-| `repository` file                | SQLAlchemy session queries                                     | Drizzle query builder                                           | EF Core `DbContext` LINQ queries                          |
-| Migrations                      | Alembic                                                        | Drizzle Kit                                                     | EF Core Migrations (`dotnet ef migrations`)               |
-| Dependency injection            | FastAPI's `Depends()`                                          | manual constructor injection or a lightweight DI container      | built-in ASP.NET Core DI container                        |
-| `manager` naming convention      | `manager.py`                                                   | `manager.ts`                                                    | `Manager.cs`                                              |
-| `repository.proxy` naming        | `repository_proxy.py`                                          | `repository.proxy.ts`                                           | `RepositoryProxy.cs` (or `Cached<Name>Repository.cs`)     |
-| Middleware order                 | **Reversed**: Starlette runs the **last**-registered middleware **first** (outermost). Register the chain bottom-up: route-side middleware first, `request_context` **last** | Registration order = execution order: `app.use(...)` calls run top to bottom | Registration order = execution order: `app.Use...` calls run top to bottom |
-| Tests                            | `tests/<feature_name>/test_*.py`, pytest                       | `tests/<feature_name>/*.test.ts`, Vitest                       | `tests/<App>.Tests/<Feature>/*Tests.cs`, xUnit            |
-| Hosting variant                  | **Azure Functions** instead of FastAPI → `backend-function-apps.md` | —                                                          | —                                                         |
+| Concern                        | FastAPI (Python)                                            | Hono (TypeScript)                                               | EF Core (.NET)                                        | Gin (Go)                                              |
+|---------------------------------|---------------------------------------------------------------|----------------------------------------------------------------|------------------------------------------------------------|------------------------------------------------------------|
+| File extension                  | `.py`                                                          | `.ts`                                                           | `.cs`                                                     | `.go` (`snake_case.go` files; sub-folders are their own packages) |
+| Root folders                    | `app/`                                                         | `app/` (or `src/app/`)                                          | project root                                              | `internal/` replaces `app/` (`internal/api/v1/<feature>/`, `internal/core/`, `internal/gateway.go`); entry point `cmd/server/main.go` |
+| `model` file                    | SQLAlchemy model or SQLModel class                             | Drizzle ORM schema                                              | EF Core entity class + `DbSet<T>` on `DbContext`          | Domain structs in `model.go`; the SQL schema lives in migrations and **sqlc** generates typed queries from it (see Go notes) |
+| `schema/`                       | Pydantic models                                                | Zod / Valibot schemas                                           | FluentValidation / Data Annotations                       | Request structs with `binding:` tags (`go-playground/validator`), `DisallowUnknownFields` on the JSON decoder |
+| `repository` file                | SQLAlchemy session queries                                     | Drizzle query builder                                           | EF Core `DbContext` LINQ queries                          | An interface + an implementation wrapping sqlc's `Queries`; takes a `DBTX` (db or tx) so a unit of work can pass a transaction |
+| Migrations                      | Alembic                                                        | Drizzle Kit                                                     | EF Core Migrations (`dotnet ef migrations`)               | goose (`db/migrations/*.sql`, `-- +goose Up/Down`) — the SQL is the source of truth (see Go notes) |
+| Dependency injection            | FastAPI's `Depends()`                                          | manual constructor injection or a lightweight DI container      | built-in ASP.NET Core DI container                        | Manual constructor injection (`NewService(repo Repository) *Service`), wired once in `cmd/server/main.go`; no DI framework |
+| Exceptions                      | Classes extending a base exception                             | Classes extending a base error                                  | Classes extending a base exception                        | Error types implementing `core.DomainError` (`StatusCode() int`, `Code() string`); returned, never `panic`ked; mapped with `errors.As` |
+| `manager` naming convention      | `manager.py`                                                   | `manager.ts`                                                    | `Manager.cs`                                              | `manager.go` (guard methods `AssertX`)                    |
+| `repository.proxy` naming        | `repository_proxy.py`                                          | `repository.proxy.ts`                                           | `RepositoryProxy.cs` (or `Cached<Name>Repository.cs`)     | `repository_proxy.go`                                     |
+| `state-machine` naming           | `state_machine.py`                                             | `state-machine.ts`                                              | `StateMachine.cs`                                         | `state_machine.go`                                        |
+| Middleware order                 | **Reversed**: Starlette runs the **last**-registered middleware **first** (outermost). Register the chain bottom-up: route-side middleware first, `request_context` **last** | Registration order = execution order: `app.use(...)` calls run top to bottom | Registration order = execution order: `app.Use...` calls run top to bottom | Registration order = execution order: `r.Use(...)` calls run top to bottom; use `gin.New()`, never `gin.Default()` (its logger and recovery replace ours) |
+| Tests                            | `tests/<feature_name>/test_*.py`, pytest                       | `tests/<feature_name>/*.test.ts`, Vitest                       | `tests/<App>.Tests/<Feature>/*Tests.cs`, xUnit            | `tests/<feature_name>/*_test.go` (external test packages using the exported API), `testing` + `httptest` through the real gateway |
+| Hosting variant                  | **Azure Functions** instead of FastAPI → `backend-function-apps.md` | —                                                          | —                                                         | —                                                         |
 
 ```python
 # FastAPI gateway — written bottom-up so it executes top-down:
@@ -150,6 +153,31 @@ app.middleware("http")(request_context)   # registered last = runs first
 Naming convention, casing, and language idiom follow each ecosystem's norms
 (e.g. `snake_case.py` files, `PascalCase.cs` classes) even though the folder
 *shape* stays identical.
+
+### Go (Gin) notes
+
+```go
+// internal/gateway.go — registration order = execution order:
+// request context → recovery → auth → rate limit → idempotency → route
+func NewGateway(deps Deps) *gin.Engine {
+    r := gin.New()                               // not gin.Default()
+    r.Use(middleware.RequestContext(deps.Log))   // first: request_id + http.request.completed
+    r.Use(middleware.Recovery(deps.Log))         // panic → error.unhandled → 500 envelope
+    r.Use(middleware.ErrorMapper())              // reads c.Errors once, renders the envelope
+    v1 := r.Group("/api/v1")
+    v1.Use(middleware.Auth(deps.Tokens), middleware.RateLimit(deps.Limiter))
+    orders.Mount(v1, deps.Orders)                // each feature's route.go exposes Mount
+    return r
+}
+```
+
+- **Packages:** a feature is one package (`orders`) holding `route.go`, `model.go`, `repository.go`, `service.go`, `manager.go`; `exceptions/`, `responses/`, `schema/` are sub-packages imported by it — never the other way round (Go forbids the import cycle, which also enforces the layering).
+- **Errors, not exceptions:** service and manager *return* domain errors (`return nil, exceptions.OrderNotFound{}`); `route.go` calls `c.Error(err)` and returns. The error-mapper middleware is the single place that does `errors.As(err, &domainErr)` → status + `{error: {code, message}}`, and logs unmapped errors as `error.unhandled` (log or throw, not both — `backend-logging.md` §1). Wrap with `fmt.Errorf("...: %w", err)` so `errors.As` still finds the type.
+- **`context.Context` first:** every repository, service and manager method takes `ctx context.Context` as its first parameter and passes it down (`c.Request.Context()` from the route), so cancellation and the request-scoped logger flow through every layer.
+- **Reads are detached by construction:** sqlc returns plain structs with no change tracking, so the "detach" rule is automatic. Writes are separate `UPDATE ... WHERE` queries in `query.sql`, never "load, mutate, save".
+- **Unit of work:** `core/db.WithTx(ctx, db, func(q *sqlc.Queries) error { ... })` — the repository is constructed per transaction from `q.WithTx(tx)`; repositories never call `BeginTx` themselves.
+- **Interfaces belong to the consumer:** `service.go` declares the small repository interface it needs (Interface Segregation); `repository.go` provides the concrete type. Tests pass fakes from `tests/fakes/`.
+- **No globals for dependencies:** `core/config`, `core/db` and `core/logging` are created once in `main.go` and passed down; package-level `var db *sql.DB` is a Flag.
 
 ## Layer responsibilities
 
@@ -294,6 +322,13 @@ Apply these on top of the folder structure above. Most are either a naming/schem
   scratch, and never edited after being applied to a shared environment —
   a further schema change is a new migration, not an edit to an old one
   (the same Open/Closed logic as API versioning).
+* **Go exception (SQL-first):** with sqlc there is no ORM model to generate
+  from, so the goose migrations in `db/migrations/` *are* the source of
+  truth and are written by hand; sqlc reads them to generate the typed
+  query code, and `model.go` holds the domain structs the service works
+  with. The other rules still apply: never edit an applied migration, and
+  `sqlc generate` output is committed and checked in CI (`sqlc diff` /
+  `sqlc vet`) so the generated code can't drift from the schema.
 * A migration that changes a column a client may depend on follows the
   same backward-compatible path as item 12 (`responses/`): add the new
   column, backfill, dual-write if needed, then remove the old one in a

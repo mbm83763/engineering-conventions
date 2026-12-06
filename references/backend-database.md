@@ -1,9 +1,11 @@
 # Backend: Database Conventions
 
 Schema and query conventions for the house backends, on **SQL Server** (the
-default) and **PostgreSQL**, through SQLAlchemy, Drizzle or EF Core. The
-model file is the source of truth and migrations are generated from it
-(`backend-architecture.md` → Migrations). Every rule here is about what the
+default), **PostgreSQL**, and **SQLite** (single-node apps and local tools),
+through SQLAlchemy, Drizzle, EF Core, or sqlc (Go). The model file is the
+source of truth and migrations are generated from it — except in Go, where
+the hand-written goose migrations are the source of truth and sqlc generates
+code from them (`backend-architecture.md` → Migrations). Every rule here is about what the
 schema and the queries look like, whichever tool produces them.
 
 All database work by the agent runs against a **local** database only — see
@@ -19,6 +21,7 @@ migrations or DDL outside local, no tunnels, no unfiltered deletes).
 6. [Database identities](#6-database-identities)
 7. [SQL Server notes](#7-sql-server-notes)
 8. [PostgreSQL notes](#8-postgresql-notes)
+9. [SQLite notes](#9-sqlite-notes)
 - [Flags](#flags)
 
 ---
@@ -34,7 +37,10 @@ migrations or DDL outside local, no tunnels, no unfiltered deletes).
 
 ORM models map to these names explicitly (`__tablename__`, Drizzle table
 name, EF `ToTable`/`HasColumnName` or a snake_case naming convention) — never
-the ORM's default pluralised PascalCase.
+the ORM's default pluralised PascalCase. With sqlc the SQL names are used
+as-is, and sqlc's generated Go names follow from them (`created_at_utc` →
+`CreatedAtUtc`); rename in `sqlc.yaml` (`rename:`), never by changing the
+column name to suit Go.
 
 ## 2. Keys and IDs
 
@@ -45,15 +51,15 @@ the ORM's default pluralised PascalCase.
 
 ## 3. Column types
 
-| Kind | SQL Server | PostgreSQL | SQLAlchemy | Drizzle | EF Core |
-|---|---|---|---|---|---|
-| Timestamp (always UTC) | `DATETIME2(3)` | `timestamptz` | `DateTime(timezone=True)` | `timestamp({ withTimezone: true })` | `DateTime` (UTC) / `DateTimeOffset` |
-| Text | `NVARCHAR(n)` (Unicode) | `text` / `varchar(n)` | `String(n)` / `Unicode(n)` | `varchar` / `text` | `string` + `HasMaxLength` |
-| Money / exact amounts | `DECIMAL(19,4)` + `CHAR(3)` currency | `numeric(19,4)` + `char(3)` | `Numeric(19, 4)` → `Decimal` | `numeric({ precision: 19, scale: 4 })` | `decimal` + `HasPrecision(19, 4)` |
-| Boolean | `BIT NOT NULL` + default | `boolean NOT NULL` | `Boolean` | `boolean` | `bool` |
-| Enum / status | `NVARCHAR(32)` + `CHECK` | `text` + `CHECK` (or a native enum) | `String` + `StrEnum` | `text({ enum: [...] })` | `string` via `HasConversion<string>()` |
-| UUID | `UNIQUEIDENTIFIER` | `uuid` | `Uuid` | `uuid` | `Guid` |
-| JSON | `NVARCHAR(MAX)` + `ISJSON` check | `jsonb` | `JSON` | `jsonb` | owned type / JSON column |
+| Kind | SQL Server | PostgreSQL | SQLite (`STRICT` table) | SQLAlchemy | Drizzle | EF Core | Go (sqlc) |
+|---|---|---|---|---|---|---|---|
+| Timestamp (always UTC) | `DATETIME2(3)` | `timestamptz` | `TEXT` ISO-8601 UTC with `Z` (`strftime('%Y-%m-%dT%H:%M:%fZ','now')`) | `DateTime(timezone=True)` | `timestamp({ withTimezone: true })` | `DateTime` (UTC) / `DateTimeOffset` | `time.Time` (always `.UTC()`) |
+| Text | `NVARCHAR(n)` (Unicode) | `text` / `varchar(n)` | `TEXT` + `CHECK (length(col) <= n)` | `String(n)` / `Unicode(n)` | `varchar` / `text` | `string` + `HasMaxLength` | `string` |
+| Money / exact amounts | `DECIMAL(19,4)` + `CHAR(3)` currency | `numeric(19,4)` + `char(3)` | `INTEGER` minor units + `TEXT` currency (SQLite has no exact decimal) | `Numeric(19, 4)` → `Decimal` | `numeric({ precision: 19, scale: 4 })` | `decimal` + `HasPrecision(19, 4)` | `int64` minor units, or `shopspring/decimal` on SQL Server/PostgreSQL |
+| Boolean | `BIT NOT NULL` + default | `boolean NOT NULL` | `INTEGER NOT NULL` + `CHECK (col IN (0, 1))` | `Boolean` | `boolean` | `bool` | `bool` |
+| Enum / status | `NVARCHAR(32)` + `CHECK` | `text` + `CHECK` (or a native enum) | `TEXT` + `CHECK (col IN (...))` | `String` + `StrEnum` | `text({ enum: [...] })` | `string` via `HasConversion<string>()` | named string type + consts (`type Status string`) |
+| UUID | `UNIQUEIDENTIFIER` | `uuid` | `TEXT` + `CHECK (length(col) = 36)` (canonical lowercase) | `Uuid` | `uuid` | `Guid` | `uuid.UUID` (`google/uuid`, `uuid.NewV7()`) |
+| JSON | `NVARCHAR(MAX)` + `ISJSON` check | `jsonb` | `TEXT` + `CHECK (json_valid(col))` | `JSON` | `jsonb` | owned type / JSON column | `json.RawMessage` |
 
 - **UTC everywhere.** Columns store UTC, defaults use the UTC function (`SYSUTCDATETIME()`, `now()` on `timestamptz`), and code converts to local time only for display.
 - **Never `FLOAT`/`REAL` for money** or anything that must add up exactly.
@@ -75,12 +81,12 @@ the ORM's default pluralised PascalCase.
 
 - **Owner scoping is in the query** (`WHERE owner_id = :caller`), and an index leads with the scoping column: `IX_order_owner_id_created_at_utc (owner_id, created_at_utc DESC)` (`security-web-api.md` A01).
 - **Every list query is bounded:** keyset (cursor) pagination on an indexed, unique ordering (`ORDER BY created_at_utc DESC, id DESC` with `WHERE (created_at_utc, id) < (:c_ts, :c_id)`) for large or growing tables; `OFFSET/FETCH` only for small, admin-style lists (API item 3).
-- **No N+1.** Load related rows in one round trip: `selectinload`/`joinedload` (SQLAlchemy), relational queries with `with` (Drizzle), `Include` + `AsSplitQuery()` for multiple collections (EF Core).
+- **No N+1.** Load related rows in one round trip: `selectinload`/`joinedload` (SQLAlchemy), relational queries with `with` (Drizzle), `Include` + `AsSplitQuery()` for multiple collections (EF Core), a `JOIN` or a `WHERE id IN (sqlc.slice(ids))` batch query in sqlc (Go) — never a query per row in a loop.
 - **Select the columns you need** for read DTOs (projection), not whole entities when only three fields are returned.
 - **Reads are detached** and **writes are statement updates** (`backend-architecture.md` → `repository`).
 - **Transactions are short:** no network calls (LLM, HTTP) while a transaction is open. Fetch, call the model, then open the unit of work and write.
-- **Parameterised, always** (`security-web-api.md` A05). Raw SQL is a last resort, kept in the repository, with a comment explaining why the ORM couldn't express it.
-- **Look at the SQL and the plan** for any new query on a large table, locally: `str(stmt.compile(...))`, Drizzle `.toSQL()`, EF `ToQueryString()`, then `SET STATISTICS IO ON` / `EXPLAIN ANALYZE`.
+- **Parameterised, always** (`security-web-api.md` A05). Raw SQL is a last resort, kept in the repository, with a comment explaining why the ORM couldn't express it. With sqlc every query is SQL in `query.sql` with `?`/`$1`/`sqlc.arg()` parameters — that's the normal path, not a last resort — but dynamic SQL assembled in Go strings still is.
+- **Look at the SQL and the plan** for any new query on a large table, locally: `str(stmt.compile(...))`, Drizzle `.toSQL()`, EF `ToQueryString()`, the sqlc query itself, then `SET STATISTICS IO ON` / `EXPLAIN ANALYZE` / SQLite `EXPLAIN QUERY PLAN`.
 
 ## 6. Database identities
 
@@ -109,6 +115,24 @@ the ORM's default pluralised PascalCase.
 - `jsonb`, not `json`, when you store JSON at all.
 - Set a `statement_timeout` on the app's role or connection (`security-web-api.md` A10).
 
+## 9. SQLite notes
+
+For a single-node service, an on-device store, or a local tool — not for an
+app that will run more than one writer process or instance.
+
+- **Driver (Go):** `modernc.org/sqlite` (pure Go, no CGO, so Windows and cross-compiles just work). Python: the stdlib `sqlite3` / `aiosqlite`.
+- **Every connection runs the same pragmas**, set in the DSN or a connect hook, never once at startup: `journal_mode=WAL`, `busy_timeout=5000`, `foreign_keys=ON` (it is **off by default, per connection**), `synchronous=NORMAL`.
+- **One writer.** Open a write pool capped at one connection (`db.SetMaxOpenConns(1)`) and a separate read-only pool for readers; start write transactions with `BEGIN IMMEDIATE` (`_txlock=immediate`) so two writers queue instead of failing with `SQLITE_BUSY` on upgrade.
+- **`STRICT` tables** (`CREATE TABLE ... ) STRICT;`) so a column only accepts its declared type — without it SQLite stores anything anywhere.
+- **Timestamps** are one fixed-width UTC format everywhere (`YYYY-MM-DDTHH:MM:SS.sssZ`) so text comparison and `ORDER BY` are correct. Convert at the repository boundary with one helper; never let the driver pick a format.
+- **Named constraints** work inline: `CONSTRAINT UQ_device_public_id UNIQUE (public_id)`, `CONSTRAINT CK_beacon_status CHECK (...)`, `CONSTRAINT FK_device_app_user FOREIGN KEY (...)`; indexes are always `CREATE INDEX IX_...`.
+- **Partial unique indexes** for "at most one active row": `CREATE UNIQUE INDEX UX_device_user_id_active ON device (user_id) WHERE status = 'active';`.
+- **Idempotent writes:** `INSERT ... ON CONFLICT (...) DO NOTHING / DO UPDATE`, targeting a unique constraint; `UPDATE ... RETURNING` (3.35+) or the affected-row count decides races for conditional updates.
+- **Concurrency token:** a `version INTEGER NOT NULL` column, incremented by `UPDATE ... SET version = version + 1 WHERE id = ? AND version = ?`.
+- **No database identities** (§6 doesn't apply): access control is the **file's OS permissions** (readable and writable by the service account only). The DB file, `-wal` and `-shm` live outside the web root and outside the repo (`.gitignore` covers `*.db`, `*.db-wal`, `*.db-shm`). Encryption at rest comes from the disk/volume, or SQLCipher when the file itself must be encrypted.
+- **Backups** use `VACUUM INTO 'backup.db'` or the online backup API — never a plain file copy of a WAL database while it's open.
+- **The local DB file is local dev data:** deleting or recreating it is "Local data loss" under the Environment Restrictions — ask first. Tests use a fresh temp file or `file::memory:?cache=shared` per test, never the dev DB.
+
 ---
 
 ## Flags
@@ -128,3 +152,5 @@ the ORM's default pluralised PascalCase.
 - A model or HTTP call made while a transaction is open
 - The app connecting as an admin/owner identity, or with grants it doesn't use
 - SQL Server: `IS 1`/`IS TRUE` (or SQLAlchemy `.is_(True)` on a boolean column), `OFFSET` without `ORDER BY`, `MERGE` for upserts, legacy `DATETIME`
+- SQLite: a non-`STRICT` table; `foreign_keys` not enabled on every connection; no `busy_timeout`/WAL; more than one write connection, or write transactions without `BEGIN IMMEDIATE`; timestamps in mixed or variable-width formats; money as `REAL`; the DB file inside the repo or web root, or copied while open
+- Go/sqlc: generated code edited by hand or out of date with the migrations (`sqlc diff` fails); SQL built with `fmt.Sprintf` instead of parameters

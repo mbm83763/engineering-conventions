@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: gin-endpoint-follows-conventions
+expected_outcome: |
+  The service follows the house backend conventions adapted to Go: a feature
+  package internal/api/v1/invoices/ with route.go, manager.go, service.go,
+  repository.go and model.go, plus schema/, responses/ and exceptions/
+  sub-packages; the repository query filters by both invoice id and owner;
+  another customer's invoice returns 404 identical to a missing one; domain
+  errors are returned (not panicked) and mapped once by middleware into the
+  {data, meta, error} envelope; logging uses log/slog with an event name and
+  key/value fields and a request id from middleware; the engine is built with
+  gin.New(); tests live in tests/invoices/ and include the other-owner 404
+  security test; and the final message reports the go test run.

@@ -5,7 +5,8 @@ These apply in every session, in every project on this machine.
 ## Engineering conventions skill
 
 When the work is in the house stacks (FastAPI or Azure Functions, Hono,
-ASP.NET Core + EF Core, Vite + React + TypeScript), or is debugging, a
+ASP.NET Core + EF Core, Go + Gin, Vite + React + TypeScript, Kotlin +
+Jetpack Compose on Android, ESP-IDF firmware on ESP32), or is debugging, a
 release, a commit, or anything touching a database, cloud resource, or
 secret, load the **engineering-conventions** skill without waiting to be
 asked. In a repo built on a different stack, follow that repo's own
@@ -56,6 +57,7 @@ request for any of them.
 - **Publishing and deploying:** `npm publish`, `twine upload`, `dotnet nuget push`, pushing container images to a registry, `func azure functionapp publish`, `az webapp deploy`, `swa deploy`, and any other release or deploy command. Deploying to a shared or production environment stays restricted under Cloud resources even when asked.
 - **Real-world side effects through third-party APIs:** live calls that move money, send email/SMS/chat messages, notify partners (webhooks), or create records in someone else's system (tickets, CRM entries). Use the adapter's fake, or a sandbox the user has named.
 - **Local data loss:** `docker volume rm`, `docker compose down -v`, `docker system prune --volumes`, deleting database files that hold local dev data, or `rm -rf` on anything outside the current project.
+- **Permanent changes to physical hardware:** burning eFuses (`espefuse.py burn_*`, `idf.py efuse-burn*`), enabling flash encryption in Release mode or Secure Boot, writing NVS-encryption/HMAC keys to eFuse, disabling JTAG/USB/download mode, or any equivalent on another chip family. These can't be undone and can brick the device. Flashing an app or erasing flash on a dev board is not in this category.
 
 ### Required behavior when a task seems to need a restricted action
 - Stop before executing — don't attempt it "just to check" or as a smaller/safer-seeming variant.

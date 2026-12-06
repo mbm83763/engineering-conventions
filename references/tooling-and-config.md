@@ -12,6 +12,9 @@ are the ones the Verification Before Done rule in `SKILL.md` runs.
 5. [Editor and hooks](#5-editor-and-hooks)
 6. [Config and settings](#6-config-and-settings)
 7. [Feature flags and kill switches](#7-feature-flags-and-kill-switches)
+8. [Go](#8-go)
+9. [Kotlin (Android)](#9-kotlin-android)
+10. [ESP-IDF (firmware)](#10-esp-idf-firmware)
 - [Flags](#flags)
 
 ---
@@ -27,9 +30,31 @@ runs this first, and the README names it.
 | Python | `make check` (or `uv run task check`, or a `check` task in `.vscode/tasks.json`) | `Makefile` / `pyproject.toml` |
 | Node (Hono, React) | `npm run check` (or `pnpm check`) | `package.json` `scripts` |
 | .NET | `dotnet build -warnaserror && dotnet test && dotnet format --verify-no-changes` | `Makefile` / a script in `build/` |
+| Go | `task check` (or `make check`): `test -z "$(gofmt -l .)" && go vet ./... && golangci-lint run && sqlc diff && go test -race ./...` | `Taskfile.yml` / `Makefile` (§8) |
+| Android (Gradle) | `./gradlew check assembleDebug` | Gradle tasks (§9) |
+| ESP-IDF | `idf.py build` for the firmware, plus the host-target test app build + run | `Taskfile.yml` / a script in `tools/` (§10) |
+| **Monorepo** (several of the above) | `task check` at the root runs each package's own check, in dependency order, and fails if any fails | Root `Taskfile.yml` ([go-task](https://taskfile.dev) — one cross-platform tool, works on Windows without `make`) |
 
 A check never modifies files. Fixing (`ruff format`, `eslint --fix`,
-`dotnet format`) is a separate `fix`/`format` command.
+`dotnet format`, `gofmt -w`, `ktlintFormat`) is a separate `fix`/`format` command.
+
+In a monorepo, each package (`backend/`, `web/`, `mobile/`, `firmware/`…)
+keeps its own stack's tooling and config exactly as if it were its own repo;
+the root holds only the `Taskfile.yml` that fans out, the shared
+`.editorconfig`, the `.gitignore`, the CI workflow (path-filtered per package),
+and the version file (`git-and-release.md` §6).
+
+```yaml
+# Taskfile.yml (root)
+version: '3'
+includes:
+  backend: { taskfile: ./backend, dir: ./backend }
+  web:     { taskfile: ./web,     dir: ./web }
+  mobile:  { taskfile: ./mobile,  dir: ./mobile }
+tasks:
+  check:
+    cmds: [task: backend:check, task: web:check, task: mobile:check]
+```
 
 ## 2. Python
 
@@ -111,6 +136,9 @@ setting, never its value (`security-topics.md` §8).
 | Hono / Node | A Zod schema parses `process.env` **once** in `config.ts`; the app imports the parsed object. Cloudflare Workers: parse the `env` bindings once per isolate, the same schema |
 | .NET | `IOptions<T>` bound from configuration, with `.ValidateDataAnnotations().ValidateOnStart()` |
 | React (Vite) | `lib/env.ts` parses `import.meta.env` with Zod. Only `VITE_*` variables reach the browser, and none of them are secret (`security-topics.md` §9) |
+| Go | One `Config` struct in `internal/core/config`, parsed **once** in `main.go` with `caarlos0/env` (`env:"DATABASE_PATH,required"`, `envDefault:`), then validated; passed down by constructor, never read from a package global. Secrets are a `Secret` string type whose `String()`/`LogValue()` return `***` |
+| Android | Per-build-type `buildConfigField`s in `build.gradle.kts` (`API_BASE_URL` per `debug`/`release`), read through one `AppConfig` injected by Hilt. **Nothing in an APK is secret** — it can be unpacked; secrets the app needs come from the backend after login |
+| ESP-IDF | Build-time options in `Kconfig.projbuild` + committed `sdkconfig.defaults` (`sdkconfig` itself is generated and gitignored). Per-device values and secrets (keys, IDs) are written to **NVS at provisioning**, never compiled in (`firmware-esp-idf.md` §6) |
 
 **Rules**
 - **Env var names** are `UPPER_SNAKE`, grouped by prefix per integration (`AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_DEPLOYMENT`).
@@ -137,6 +165,45 @@ setting, never its value (`security-topics.md` §8).
 - **Temporary flags are removed** once the rollout is finished, with a changelog note. A flag that has been on everywhere for a release is dead code.
 - No external flag service unless the project already has one. Config-driven flags are enough until runtime targeting is actually needed.
 
+## 8. Go
+
+| Concern | Convention |
+|---|---|
+| Version | `go` and `toolchain` directives in `go.mod`, matched in CI and the container base image |
+| Dependencies | `go.mod` + `go.sum` committed; `go mod tidy` leaves no diff (checked in CI); `go mod verify` and `govulncheck ./...` in the security pass (`security-web-api.md` A03) |
+| Format | `gofmt` (or `gofumpt` if the project already uses it — one, not both); `check` fails when `gofmt -l .` prints anything |
+| Lint | **golangci-lint** v2 with `.golangci.yml` at the module root: `errcheck`, `govet` (incl. `slog`), `staticcheck`, `gosec`, `revive`, `errorlint`, `bodyclose`, `sqlclosecheck`, `contextcheck`, `noctx` |
+| Tests | stdlib `testing`, table-driven; `go test -race ./...` in `check`; `httptest` for integration through the gateway; no assertion framework required (`testify` only if the project already uses it) |
+| Generated code | `sqlc generate` output committed; `sqlc diff` in `check`. Tool versions pinned with a `tool` directive in `go.mod` (Go 1.24+), run as `go tool sqlc` / `go tool goose` |
+
+```yaml
+# .golangci.yml
+version: "2"
+linters:
+  enable: [errcheck, govet, staticcheck, gosec, revive, errorlint, bodyclose, sqlclosecheck, contextcheck, noctx]
+```
+
+## 9. Kotlin (Android)
+
+| Concern | Convention |
+|---|---|
+| Versions | JDK pinned via the Gradle toolchain (`kotlin { jvmToolchain(21) }`); AGP, Kotlin and every library version in **`gradle/libs.versions.toml`** (version catalog) — no version strings in module build files |
+| Build scripts | Kotlin DSL (`*.gradle.kts`) only; shared config in convention plugins (`build-logic/`) once there's more than one module |
+| Lint + format | **ktlint** (formatting, via the ktlint Gradle plugin) + **detekt** (code smells) + **Android Lint** with `warningsAsErrors = true` and a committed `lint-baseline.xml` only for pre-existing issues |
+| Dependencies | Gradle **dependency verification** (`gradle/verification-metadata.xml`) and the Gradle wrapper checksum committed (`security-web-api.md` A03) |
+| Tests | JUnit 5 + MockK + Turbine (Flows) + `kotlinx-coroutines-test` for unit tests; Compose UI tests (`createComposeRule`) and instrumented tests under `connectedCheck` (`mobile-android.md` §9) |
+| Release | R8 (`isMinifyEnabled = true`, `isShrinkResources = true`) on `release`; signing config read from env/CI secrets, never from a committed `keystore.properties` |
+
+## 10. ESP-IDF (firmware)
+
+| Concern | Convention |
+|---|---|
+| Version | ESP-IDF version pinned (e.g. `v5.4.x`) in the README and the CI image (`espressif/idf:v5.4.1`); `idf_component.yml` pins every managed component, and **`dependencies.lock` is committed** |
+| Config | `sdkconfig.defaults` (+ `sdkconfig.defaults.<target>`) committed; the generated `sdkconfig` and `build/` gitignored |
+| Warnings | Project components compile with `-Wall -Wextra -Werror` (`target_compile_options(${COMPONENT_LIB} PRIVATE ...)`); upstream components are left alone |
+| Format + static analysis | `clang-format` with a committed `.clang-format`; `idf.py clang-check` (clang-tidy) in the security pass |
+| Tests | Unity tests in each component's `test/` folder, built into a `test_app/`; logic that doesn't touch hardware runs on the **`linux` host target** in `check`. On-target tests (`pytest-embedded`) need a board — report them as unverified when none is attached (`firmware-esp-idf.md` §10) |
+
 ---
 
 ## Flags
@@ -153,3 +220,7 @@ setting, never its value (`security-topics.md` §8).
 - A secret in a committed settings file, or a `VITE_*` variable holding one
 - A feature flag defaulting on, a kill switch defaulting off, or a flag checked inside a repository
 - A rolled-out flag still in the code a release later
+- Go: `gofmt` drift, `go mod tidy` drift, no `-race` in tests, or generated sqlc code out of date
+- Android: library versions outside the version catalog, Android Lint warnings not treated as errors, a committed keystore or signing password, R8 off in `release`
+- ESP-IDF: a committed `sdkconfig`, an uncommitted `dependencies.lock`, an unpinned IDF version, or `-Werror` off for project components
+- Monorepo: no root `check` that runs every package's check, or root-level tool config that overrides a package's own

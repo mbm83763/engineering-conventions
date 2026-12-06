@@ -41,6 +41,9 @@ result, a flaky test, or "it's broken" / "this doesn't work".
 | Data-dependent bugs | Reproduce with the smallest data that triggers it in the **local** database or a fixture. If production data is needed, ask the user for a sanitised extract — never connect to it (Environment Restrictions) |
 | Outbound calls | The adapter's `<provider>.call.*` events: `status`, `duration_ms`, `attempt`. Reproduce against the adapter's fake first |
 | Frontend | Network tab (request, status, response body), TanStack Query Devtools (cache key, status, stale data), React DevTools (props/state), console errors, error-boundary logs |
+| Android | `adb logcat` filtered by the app's tag/PID, the OkHttp logging interceptor (debug builds only, headers redacted), Android Studio's Network and Layout Inspectors; for BLE, the HCI snoop log (Developer options) and a second phone running nRF Connect to see what the peripheral really advertises |
+| Firmware | `idf.py monitor` (decodes backtraces with the ELF), the `ESP_LOG` output per tag, core dumps to flash (`idf.py coredump-info`), and a BLE sniffer or nRF Connect to see the radio side |
+| Across devices (phone ↔ beacon ↔ API) | Find the boundary first: does the peripheral advertise / answer correctly (nRF Connect), does the phone send what the protocol doc says (logcat), does the API accept it (`request_id` in the backend logs)? Compare each hop against the shared test vectors before changing code |
 
 ## 3. What counts as a root-cause fix
 
@@ -74,8 +77,11 @@ will be fixed separately — never silently instead of one.
 | **TypeScript (Hono)** | `vitest run -t "<name>"`, `vitest --watch` | `node --inspect`, VS Code debugger | Reproduce a route without a server: `await app.request('/v1/orders', { method: 'POST', body })` |
 | **C# (.NET / EF Core)** | `dotnet test --filter "FullyQualifiedName~<name>"` | Debugger, `query.ToQueryString()` to see the SQL | `EnableSensitiveDataLogging()` only in Development (`backend-logging.md` §7) |
 | **Frontend** | `vitest run -t "<name>"`, Playwright `--grep` | React DevTools, TanStack Query Devtools, Playwright `--trace on` + trace viewer | Render bugs: check whether the error boundary or `isError` caught it (`frontend-app-shell-and-quality.md` §18) |
+| **Go (Gin)** | `go test ./tests/<feature>/ -run 'TestName/subcase' -count=1 -v`, `-race` for anything concurrent | Delve (`dlv test`), VS Code Go debugger | Reproduce a route without a server: `httptest.NewRecorder()` + `gateway.ServeHTTP(w, req)`. `-count=1` defeats the test cache when a run looks stale |
+| **Android (Kotlin)** | `./gradlew :app:testDebugUnitTest --tests "*ViewModelTest.name*"` | Android Studio debugger, logcat, Layout Inspector | BLE bugs are often callback-thread or GATT-queue ordering issues — log each GATT op's start/finish with its status code before guessing (`mobile-android.md` §6) |
+| **Firmware (ESP-IDF)** | Host-target Unity test for the logic (`linux` target), then `idf.py -p <port> flash monitor` | `idf.py monitor` backtrace decoding, USB-Serial-JTAG + OpenOCD/GDB on the C3/S3/C6 (`idf.py openocd` + `idf.py gdb`), core dump | Task watchdog and stack-overflow resets show as reboot loops — check `esp_reset_reason()` and raise `CONFIG_ESP_MAIN_TASK_STACK_SIZE` only after measuring with `uxTaskGetStackHighWaterMark` |
 
-Prefer the project's own scripts (`package.json` scripts, `Makefile`, `.vscode/tasks.json`) over these raw commands when they exist.
+Prefer the project's own scripts (`package.json` scripts, `Makefile`, `Taskfile.yml`, `.vscode/tasks.json`) over these raw commands when they exist.
 
 ## 6. Special cases
 

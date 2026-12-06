@@ -1,7 +1,7 @@
-# Backend Logging (Python / TypeScript / C#)
+# Backend Logging (Python / TypeScript / C# / Go)
 
 Operational logging for the house backends: FastAPI (and Python on Azure
-Functions), Hono, and ASP.NET Core + EF Core. This file owns **setup, request
+Functions), Hono, ASP.NET Core + EF Core, and Go (Gin). This file owns **setup, request
 context, levels, and what each layer logs**. The **security event vocabulary**,
 the never-log list, and the scrubbing filter live in `security-topics.md` §7 —
 security events use those names and fields, and everything here builds on them.
@@ -14,7 +14,8 @@ security events use those names and fields, and everything here builds on them.
 5. [Python](#5-python)
 6. [TypeScript (Hono)](#6-typescript-hono)
 7. [C# (ASP.NET Core + EF Core)](#7-c-aspnet-core--ef-core)
-8. [Testing](#8-testing)
+8. [Go (Gin)](#8-go-gin)
+9. [Testing](#9-testing)
 - [Flags](#flags)
 
 ---
@@ -23,12 +24,12 @@ security events use those names and fields, and everything here builds on them.
 
 1. **Structured only.** Every log call is an **event name** plus **fields** — never values interpolated into the message (`f"..."`, template literals, `$"..."`). Structure is what makes logs searchable, and it stops newlines in input from forging log lines (A09).
 2. **Event names follow `<area>.<noun>.<verb/outcome>`**, the same scheme as `security-topics.md` §7: `http.request.completed`, `audit.result.saved`, `judge.call.failed`. Event names are a contract — alerts and dashboards depend on them — so renaming one goes in the changelog.
-3. **One setup, in `app/core/logging.*`**, called once at startup (Singleton, like `config` and `db`). Features only *get* a logger — `logging.getLogger(__name__)`, `log()`, `ILogger<T>` — they never configure handlers, formats or levels.
-4. **No `print` / `console.log` / `Console.WriteLine`** outside `app/core/logging.*`.
+3. **One setup, in `app/core/logging.*`**, called once at startup (Singleton, like `config` and `db`). Features only *get* a logger — `logging.getLogger(__name__)`, `log()`, `ILogger<T>`, `logging.FromContext(ctx)` — they never configure handlers, formats or levels.
+4. **No `print` / `console.log` / `Console.WriteLine` / `fmt.Println` / `log.Printf`** outside `app/core/logging.*`.
 5. **JSON when deployed, readable locally.** Format and level come from config (`LOG_FORMAT=json|pretty`, `LOG_LEVEL`; `Logging:LogLevel` in .NET), never hardcoded per environment in code.
 6. **Request context is ambient.** The request-context middleware (§4) puts `request_id` into a context variable / async-local scope, so every log line in that request carries it without being passed by hand.
 7. **Log or throw, not both.** A layer that raises an exception doesn't also log it as an error — the error mapper is the one place exceptions are logged (§4). Otherwise one failure produces three ERROR lines.
-8. **Scrubbing happens in the pipeline**, not at call sites: the `ScrubFilter` (Python), pino `redact` (TS), or `Microsoft.Extensions.Compliance.Redaction` (C#) is configured in the logging setup. The never-log list is `security-topics.md` §7.
+8. **Scrubbing happens in the pipeline**, not at call sites: the `ScrubFilter` (Python), pino `redact` (TS), `Microsoft.Extensions.Compliance.Redaction` (C#), or the slog `ReplaceAttr` scrubber (Go) is configured in the logging setup. The never-log list is `security-topics.md` §7.
 9. **No bodies, no auth headers, no query strings with tokens.** Request and response bodies, `Authorization`, `Cookie`, and full URLs with query strings never go in logs. Log the route template and status instead.
 10. **Mind the volume.** No logging inside hot loops or per item in a batch — log one summary event with counts. Health and readiness probes are excluded from request logs. If request logs need sampling, errors and security events are never sampled.
 
@@ -340,7 +341,97 @@ public static partial class OrderLog
 - Exceptions are logged once, in the exception handler: `logger.LogError(ex, "error.unhandled {error_type}", ex.GetType().Name)`, with the exception as the first argument.
 - If you use the built-in `AddHttpLogging` instead of the middleware's completed event, restrict `LoggingFields` to `RequestMethod | RequestPath | ResponseStatusCode | Duration`. Never headers or bodies.
 
-## 8. Testing
+## 8. Go (Gin)
+
+The stdlib `log/slog`, set up once in `internal/core/logging`. The request-scoped logger travels in `context.Context`, so every layer gets it from the `ctx` it already receives. Usage is `logging.FromContext(ctx).Info("event.name", "field", value)` — **event name first, then key/value pairs** (or `slog.Attr`s).
+
+```go
+// internal/core/logging/logging.go
+package logging
+
+type ctxKey struct{}
+
+var neverLog = map[string]bool{ // security-topics.md §7 never-log list
+    "password": true, "otp": true, "token": true, "access_token": true, "refresh_token": true,
+    "secret": true, "authorization": true, "cookie": true, "private_key": true,
+}
+
+func New(cfg config.Config, w io.Writer) *slog.Logger {
+    opts := &slog.HandlerOptions{
+        Level: cfg.LogLevel, // slog.Level parsed from LOG_LEVEL
+        ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+            switch {
+            case a.Key == slog.TimeKey:
+                return slog.String("ts", a.Value.Time().UTC().Format(time.RFC3339Nano))
+            case a.Key == slog.MessageKey:
+                a.Key = "event"
+            case a.Key == slog.LevelKey:
+                return slog.String("level", strings.ToLower(a.Value.String()))
+            case neverLog[strings.ToLower(a.Key)]:
+                return slog.String(a.Key, "***")
+            }
+            return a
+        },
+    }
+    var h slog.Handler = slog.NewJSONHandler(w, opts)
+    if cfg.LogFormat == "pretty" {
+        h = slog.NewTextHandler(w, opts)
+    }
+    return slog.New(h).With("service", cfg.Service, "env", cfg.Env, "version", cfg.Version)
+}
+
+func WithLogger(ctx context.Context, l *slog.Logger) context.Context {
+    return context.WithValue(ctx, ctxKey{}, l)
+}
+
+func FromContext(ctx context.Context) *slog.Logger {
+    if l, ok := ctx.Value(ctxKey{}).(*slog.Logger); ok {
+        return l
+    }
+    return slog.Default() // main.go calls slog.SetDefault(root) once
+}
+```
+
+```go
+// internal/core/http/middleware/request_context.go — first in the gateway chain
+var validRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+func RequestContext(root *slog.Logger) gin.HandlerFunc {
+    return func(c *gin.Context) {
+        id := c.GetHeader("X-Request-ID")
+        if !validRequestID.MatchString(id) {
+            id = uuid.NewString()
+        }
+        c.Header("X-Request-ID", id)
+        l := root.With("request_id", id)
+        c.Request = c.Request.WithContext(logging.WithLogger(c.Request.Context(), l))
+        start := time.Now()
+        c.Next()
+        if c.FullPath() == "/healthz" {
+            return // probes excluded (§1 rule 10)
+        }
+        l.Info("http.request.completed",
+            "method", c.Request.Method,
+            "route", c.FullPath(), // the template, e.g. /api/v1/orders/:id — never the raw URL
+            "status", c.Writer.Status(),
+            "duration_ms", time.Since(start).Milliseconds())
+    }
+}
+```
+
+```go
+// Usage in a feature
+log := logging.FromContext(ctx)
+log.Info("order.payment.captured", "order_id", order.PublicID, "outcome", "captured")
+log.Warn("payments.call.retry", "provider", "stripe", "attempt", attempt, "status", status, "duration_ms", ms)
+```
+
+- **Don't:** `log.Info(fmt.Sprintf("captured %s", id))`, `fmt.Println`, or the stdlib `log` package. `go vet`'s `slog` analyzer catches mismatched key/value pairs — keep it on.
+- Errors are logged once, in the error-mapper/recovery middleware: `log.Error("error.unhandled", "error_type", fmt.Sprintf("%T", err), "err", err)`. Domain errors that map to 4xx are not logged as errors.
+- Use `gin.New()` (not `gin.Default()`) so Gin's own text logger never writes request lines; set `gin.SetMode(gin.ReleaseMode)` outside local.
+- sqlc/`database/sql` have no SQL logger by default; if you add one for local debugging, it's DEBUG only and never logs argument values outside local.
+
+## 9. Testing
 
 Each feature's tests assert the events that matter (business state changes, guard rejections, security events), and that a sensitive value never reaches the output.
 
@@ -370,11 +461,20 @@ var record = logger.Collector.GetSnapshot().Single(r => r.Id.Name == "order.paym
 Assert.Contains(record.StructuredState!, kv => kv.Key == "order_id" && kv.Value == orderId.ToString());
 ```
 
+```go
+var buf bytes.Buffer
+ctx := logging.WithLogger(context.Background(), logging.New(testConfig, &buf))
+if err := svc.Capture(ctx, orderID); err != nil { t.Fatal(err) }
+if !strings.Contains(buf.String(), `"event":"order.payment.captured"`) { t.Errorf("missing event: %s", buf.String()) }
+logging.FromContext(ctx).Warn("authn.login.failure", "password", "hunter2")
+if strings.Contains(buf.String(), "hunter2") { t.Error("password not scrubbed") }
+```
+
 ---
 
 ## Flags
 
-- `print` / `console.log` / `Console.WriteLine`, or a feature module configuring handlers, formats or levels
+- `print` / `console.log` / `Console.WriteLine` / `fmt.Println` / the stdlib `log` package, or a feature module configuring handlers, formats or levels
 - Values interpolated into the message (`f"..."`, template literals, `$"..."`, `%s` for event data) instead of fields
 - Free-text messages instead of `<area>.<noun>.<verb/outcome>` event names; a renamed event with no changelog entry
 - camelCase or PascalCase field names (`requestId`, `OrderId`) where snake_case is the house form

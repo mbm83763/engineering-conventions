@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-labelledby="title desc">
+  <title id="title">How the engineering-conventions skill routes work</title>
+  <desc id="desc">Eight kinds of task on the left connect to SKILL.md in the middle, which loads one group of reference files on the right: backend, frontend, mobile, firmware, any-stack, or security. Five rules at the bottom apply to every task.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
+    .bg { fill: #ffffff; stroke: #d0d7de; }
+    .panel { fill: #f6f8fa; stroke: #d0d7de; }
+    .router { fill: #ffffff; stroke: #191919; }
+    .t1 { fill: #191919; } .t2 { fill: #57606a; }
+    .wire { fill: none; stroke: #8c959f; stroke-width: 1.5; }
+    .dot { fill: #8c959f; }
+    .g-be { fill: #257de0; } .g-fe { fill: #f47230; } .g-mo { fill: #00b894; }
+    .g-fw { fill: #f2a600; } .g-any { fill: #ee7fac; } .g-sec { fill: #008a17; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0d1117; stroke: #30363d; }
+      .panel { fill: #161b22; stroke: #30363d; }
+      .router { fill: #0d1117; stroke: #efefef; }
+      .t1 { fill: #efefef; } .t2 { fill: #9da7b3; }
+      .wire { stroke: #6e7681; } .dot { fill: #6e7681; }
+      .g-be { fill: #338ced; } .g-fe { fill: #e76624; } .g-mo { fill: #00a888; }
+      .g-fw { fill: #d28e05; } .g-any { fill: #e24d8b; } .g-sec { fill: #0aac23; }
+    }
+  </style>
+
+  <rect class="bg" x="0.5" y="0.5" width="959" height="599" rx="12"/>
+
+  <text class="t1" x="32" y="44" font-size="22" font-weight="700">How the skill routes work</text>
+  <text class="t2" x="32" y="68" font-size="14">SKILL.md reads the task and loads only the reference files it needs. Five rules apply to every task.</text>
+
+  <text class="t2" x="32" y="98" font-size="11" font-weight="700" letter-spacing="1">THE TASK</text>
+  <text class="t2" x="410" y="98" font-size="11" font-weight="700" letter-spacing="1" text-anchor="middle">ROUTER</text>
+  <text class="t2" x="560" y="98" font-size="11" font-weight="700" letter-spacing="1">REFERENCE FILES LOADED</text>
+
+  <!-- wires: task -> router -->
+  <g class="wire">
+    <path d="M280 128 C 308 128, 308 296, 336 296"/>
+    <path d="M280 176 C 308 176, 308 296, 336 296"/>
+    <path d="M280 224 C 308 224, 308 296, 336 296"/>
+    <path d="M280 272 C 308 272, 308 296, 336 296"/>
+    <path d="M280 320 C 308 320, 308 296, 336 296"/>
+    <path d="M280 368 C 308 368, 308 296, 336 296"/>
+    <path d="M280 416 C 308 416, 308 296, 336 296"/>
+    <path d="M280 464 C 308 464, 308 296, 336 296"/>
+  </g>
+  <!-- wires: router -> reference groups -->
+  <g class="wire">
+    <path d="M484 296 C 522 296, 522 138, 560 138"/>
+    <path d="M484 296 C 522 296, 522 210, 560 210"/>
+    <path d="M484 296 C 522 296, 522 275, 560 275"/>
+    <path d="M484 296 C 522 296, 522 333, 560 333"/>
+    <path d="M484 296 C 522 296, 522 391, 560 391"/>
+    <path d="M484 296 C 522 296, 522 449, 560 449"/>
+  </g>
+
+  <!-- tasks -->
+  <g font-size="13">
+    <rect class="panel" x="32" y="110" width="248" height="36" rx="8"/>
+    <circle class="g-be" cx="50" cy="128" r="5"/>
+    <text class="t1" x="64" y="132.5">Endpoint, query, migration</text>
+
+    <rect class="panel" x="32" y="158" width="248" height="36" rx="8"/>
+    <circle class="g-fe" cx="50" cy="176" r="5"/>
+    <text class="t1" x="64" y="180.5">Page, form, table, component</text>
+
+    <rect class="panel" x="32" y="206" width="248" height="36" rx="8"/>
+    <circle class="g-mo" cx="50" cy="224" r="5"/>
+    <text class="t1" x="64" y="228.5">Android screen, BLE scan</text>
+
+    <rect class="panel" x="32" y="254" width="248" height="36" rx="8"/>
+    <circle class="g-fw" cx="50" cy="272" r="5"/>
+    <text class="t1" x="64" y="276.5">ESP32 task, GATT, NVS, OTA</text>
+
+    <rect class="panel" x="32" y="302" width="248" height="36" rx="8"/>
+    <circle class="g-any" cx="50" cy="320" r="5"/>
+    <text class="t1" x="64" y="324.5">Bug, failing test, error</text>
+
+    <rect class="panel" x="32" y="350" width="248" height="36" rx="8"/>
+    <circle class="g-any" cx="50" cy="368" r="5"/>
+    <text class="t1" x="64" y="372.5">Setup, linters, config</text>
+
+    <rect class="panel" x="32" y="398" width="248" height="36" rx="8"/>
+    <circle class="g-any" cx="50" cy="416" r="5"/>
+    <text class="t1" x="64" y="420.5">Commit, PR, version bump</text>
+
+    <rect class="panel" x="32" y="446" width="248" height="36" rx="8"/>
+    <circle class="g-sec" cx="50" cy="464" r="5"/>
+    <text class="t1" x="64" y="468.5">Auth, crypto, secrets, review</text>
+  </g>
+
+  <!-- router -->
+  <rect class="router" x="336" y="256" width="148" height="80" rx="10" stroke-width="2"/>
+  <text class="t1 mono" x="410" y="293" font-size="16" font-weight="700" text-anchor="middle">SKILL.md</text>
+  <text class="t2" x="410" y="314" font-size="12" text-anchor="middle">picks the files</text>
+  <circle class="dot" cx="336" cy="296" r="3"/>
+  <circle class="dot" cx="484" cy="296" r="3"/>
+
+  <!-- reference groups -->
+  <rect class="panel" x="560" y="106" width="368" height="64" rx="8"/>
+  <circle class="g-be" cx="578" cy="124" r="5"/>
+  <text class="t1" x="590" y="128.5" font-size="13" font-weight="700">Backend</text>
+  <text class="t2 mono" x="578" y="148" font-size="12">backend-architecture · backend-function-apps</text>
+  <text class="t2 mono" x="578" y="164" font-size="12">backend-database · backend-logging</text>
+
+  <rect class="panel" x="560" y="178" width="368" height="64" rx="8"/>
+  <circle class="g-fe" cx="578" cy="196" r="5"/>
+  <text class="t1" x="590" y="200.5" font-size="13" font-weight="700">Frontend</text>
+  <text class="t2 mono" x="578" y="220" font-size="12">frontend-data-layer · frontend-ui-interaction</text>
+  <text class="t2 mono" x="578" y="236" font-size="12">frontend-app-shell-and-quality · frontend-ux</text>
+
+  <rect class="panel" x="560" y="250" width="368" height="50" rx="8"/>
+  <circle class="g-mo" cx="578" cy="266" r="5"/>
+  <text class="t1" x="590" y="270.5" font-size="13" font-weight="700">Mobile</text>
+  <text class="t2 mono" x="578" y="290" font-size="12">mobile-android</text>
+
+  <rect class="panel" x="560" y="308" width="368" height="50" rx="8"/>
+  <circle class="g-fw" cx="578" cy="324" r="5"/>
+  <text class="t1" x="590" y="328.5" font-size="13" font-weight="700">Firmware</text>
+  <text class="t2 mono" x="578" y="348" font-size="12">firmware-esp-idf</text>
+
+  <rect class="panel" x="560" y="366" width="368" height="50" rx="8"/>
+  <circle class="g-any" cx="578" cy="382" r="5"/>
+  <text class="t1" x="590" y="386.5" font-size="13" font-weight="700">Any stack</text>
+  <text class="t2 mono" x="578" y="406" font-size="12">debugging · tooling-and-config · git-and-release</text>
+
+  <rect class="panel" x="560" y="424" width="368" height="50" rx="8"/>
+  <circle class="g-sec" cx="578" cy="440" r="5"/>
+  <text class="t1" x="590" y="444.5" font-size="13" font-weight="700">Security</text>
+  <text class="t2 mono" x="578" y="464" font-size="12">security-owasp → seven detail files</text>
+
+  <!-- always-apply rules -->
+  <text class="t2" x="32" y="518" font-size="11" font-weight="700" letter-spacing="1">ALWAYS APPLY, ON EVERY TASK</text>
+  <g font-size="13" text-anchor="middle">
+    <rect class="panel" x="32" y="530" width="196" height="40" rx="20"/>
+    <text class="t1" x="130" y="554.5">Environment restrictions</text>
+    <rect class="panel" x="240" y="530" width="72" height="40" rx="20"/>
+    <text class="t1" x="276" y="554.5">Scope</text>
+    <rect class="panel" x="324" y="530" width="160" height="40" rx="20"/>
+    <text class="t1" x="404" y="554.5">SEMVER &amp; changelog</text>
+    <rect class="panel" x="496" y="530" width="200" height="40" rx="20"/>
+    <text class="t1" x="596" y="554.5">Verification before done</text>
+    <rect class="panel" x="708" y="530" width="220" height="40" rx="20"/>
+    <text class="t1" x="818" y="554.5">Post-implementation docs</text>
+  </g>
+</svg>
