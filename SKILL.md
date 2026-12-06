@@ -1,6 +1,6 @@
 ---
 name: engineering-conventions
-description: House engineering conventions for FastAPI, Hono, EF Core, Azure Functions and Go (Gin) backends, Vite + React + TypeScript frontends, Kotlin + Jetpack Compose Android apps (incl. BLE), and ESP-IDF firmware on ESP32 — architecture, API design, database, logging, config and tooling, UX laws, accessibility, performance, OWASP security (web, API, LLM, agentic), debugging, proof before done, and git/release (SEMVER, changelog, patch notes, commits, PRs). Use it whenever writing, reviewing, scaffolding, debugging, or discussing code in these stacks — features, endpoints, pages, components, forms, tables, queries, prompts, tools, auth, secrets — and whenever committing, opening a PR, bumping a version, or finishing an implementation, and before running anything that touches a database, cloud resource, or secret. Trigger even on short asks like "add an endpoint", "add a page", "fix this bug", "bump the version", or "done" after an implementation, and infer the stack from context.
+description: House engineering conventions for FastAPI, Azure Functions, Hono, ASP.NET Core/EF Core and Go (Gin) backends, React + TypeScript frontends, Jetpack Compose Android apps (incl. BLE), and ESP-IDF firmware on ESP32 — architecture, API design, database, logging, tooling and config, UX, accessibility, performance, OWASP security (web, API, LLM, mobile, IoT), crypto (incl. post-quantum), debugging, proof before done, and git/release (SEMVER, changelog, patch notes, commits, PRs). Use it whenever writing, reviewing, scaffolding, debugging, or discussing code in these stacks — endpoints, pages, components, forms, tables, queries, prompts, tools, auth, crypto, secrets — and whenever committing, opening a PR, bumping a version, or finishing an implementation, and before running anything that touches a database, cloud resource, or secret. Trigger even on short asks like "add an endpoint", "fix this bug", "bump the version", or "done" after an implementation, and infer the stack from context.
 ---
 
 # Engineering Conventions
@@ -24,7 +24,7 @@ these areas — don't wait to be reminded.
 1. **Always apply, no lookup needed:** [Environment Restrictions](#environment-restrictions-always-apply), [Scope](#scope-always-apply), [Versioning & Documentation Policy](#versioning--documentation-policy-always-apply), [Verification Before Done](#verification-before-done-always-apply), and [Post-Implementation Documentation](#post-implementation-documentation-always-apply) below. They're stated here, not in a reference file, because they must never be skipped.
 2. **Load the relevant reference file** before scaffolding or reviewing code in a given area — the reference files are the source of truth, not memory:
    - **Backend**
-     - Routes, services, repositories, migrations, API design → `references/backend-architecture.md`
+     - Routes, services, repositories, migrations, API design, design patterns, SOLID, transactions, test layout → `references/backend-architecture.md`
      - Python on Azure Functions (trigger functions instead of FastAPI) → `references/backend-function-apps.md`, alongside `backend-architecture.md`
      - Tables, columns, keys, indexes, queries → `references/backend-database.md`
      - Any change that adds a route, service, adapter, job, or log call → `references/backend-logging.md`
@@ -41,7 +41,7 @@ these areas — don't wait to be reminded.
      - Debugging — a bug report, failing or flaky test, error, wrong result, "it's broken" → `references/debugging.md`, before changing any code
      - Project setup, linters, formatters, type checkers, settings/env vars, feature flags → `references/tooling-and-config.md`
      - Branch names, commit messages, PR descriptions, patch notes, changelog entries → `references/git-and-release.md`
-     - Product analytics, event tracking, backend business events, funnels, process mining → the **product-analytics** skill (`~/.claude/skills/product-analytics/`); this skill still governs layering, database, logging and security for that work
+     - Product analytics, event tracking, backend business events, funnels, process mining → the **product-analytics** skill, **if it's installed** (`~/.claude/skills/product-analytics/`). If it isn't, say so, and log backend business events per `references/backend-logging.md`. Either way, this skill still governs layering, database, logging and security for that work
      - Security in any layer (auth, access control, input/output, crypto, secrets in code, webhooks, uploads, dependencies, LLM prompts/tools/agents, or any security review) → start at `references/security-owasp.md`, which routes to:
        - Endpoints, queries, auth, adapters, webhooks → `references/security-web-api.md`
        - Prompts, model calls, tools, sub-agents, memory, retrieval → `references/security-llm-agentic.md`
@@ -187,41 +187,3 @@ say so explicitly rather than silently skipping the check.
 
 This is a habit to apply every time, not a task that needs to be asked for —
 treat "update the docs" as implicit in "the implementation is done."
-
----
-
-## Reference files
-
-**Backend**
-- `references/backend-architecture.md` — feature-folder structure, design patterns (Adapter/Strategy/Factory/Observer/Command/Builder/Proxy/State/Chain of Responsibility/Decorator/Template Method/Singleton/Facade), SOLID, stack-specific notes incl. middleware order, transactions & unit of work, the 20 API design conventions, migrations, testing structure (top-level `tests/<feature>/`), cross-feature shared code.
-- `references/backend-function-apps.md` — Python on Azure Functions: folder layout, how the FastAPI conventions map onto trigger functions, dependency factories, decorators instead of middleware, function keys vs user identity, `host.json` and runtime, testing without the host, Flags.
-- `references/backend-database.md` — naming, keys and public IDs, column types per database and ORM, constraints, query rules (owner scoping, keyset pagination, N+1), least-privilege database identities, SQL Server and PostgreSQL notes, Flags.
-- `references/backend-logging.md` — operational logging for all four backends: structured-only rules, event naming, snake_case fields, level policy, what each layer logs, request-context middleware, setup code for Python (incl. Azure Functions), Hono (pino), ASP.NET Core (`ILogger` + `[LoggerMessage]`), and Go (`log/slog`), log tests, Flags.
-
-**Mobile**
-- `references/mobile-android.md` — Kotlin + Compose: feature-package structure, UI → ViewModel → repository layering, Hilt DI, Retrofit/OkHttp and the `{data, meta, error}` envelope, token and secret storage (Keystore), network security, BLE (permissions, scanning, one serialized GATT queue, timeouts, cleanup), logging, build types and config, testing, accessibility, OWASP Mobile Top 10 / MASVS mapping, Flags.
-
-**Firmware**
-- `references/firmware-esp-idf.md` — ESP-IDF on ESP32: project and component layout, FreeRTOS tasks/queues, error handling (`esp_err_t`), logging, NimBLE advertising and GATT services, input validation on characteristics, key storage (encrypted NVS, flash encryption, Secure Boot v2), partition table and OTA, watchdogs and power, host-target tests, OWASP IoT Top 10 mapping, Flags.
-
-**Frontend**
-- `references/frontend-data-layer.md` — folder structure, Route→Container→Presentational layering, React Router v7 data mode, TanStack Query + Axios, Zod 4 + React Hook Form (sections vs wizard), Zustand scope, typing rules.
-- `references/frontend-ui-interaction.md` — Tailwind v4 CSS-first tokens + shadcn, typography & contrast, visual direction, repeated cards, Motion presets and timing, dnd-kit, TanStack Table.
-- `references/frontend-app-shell-and-quality.md` — app shell & settings, loading-state skeletons, notifications, the destructive-action confirmation pattern, landing page and Microsoft SSO, testing per layer, error boundaries, naming, responsive scope, the cross-cutting review-flags checklist.
-- `references/frontend-ux.md` — the 30 Laws of UX as house conventions; accessibility (WCAG 2.2 AA), performance (Core Web Vitals), search/content/onboarding; Flags per section and a coverage map.
-
-**Any stack**
-- `references/debugging.md` — reproduce as a failing test, read the evidence, locate by layer boundary, one hypothesis at a time, root-cause fix, regression test seen failing, sibling search; what isn't a fix; stop rules; per-stack tools; flaky/LLM/deployed-only/race bugs; Flags.
-- `references/tooling-and-config.md` — the one `check` command (incl. monorepos), Python (ruff, mypy, pytest), TypeScript (strict tsconfig, ESLint flat config, Prettier, Vitest), .NET (`Directory.Build.props`, analyzers, `dotnet format`), Go (gofmt, go vet, golangci-lint), Kotlin/Gradle (version catalog, detekt, ktlint), ESP-IDF (`sdkconfig.defaults`, component manager), editor and hooks, typed settings per stack, env files, feature flags and kill switches, Flags.
-- `references/git-and-release.md` — branch names, commit message format, PR description template, patch note template, changelog entry format, Flags.
-
-**Security**
-- `references/security-owasp.md` — security entry point: how to apply, which security file to load, the consolidated review checklist, OWASP ID quick reference, severity scale.
-- `references/security-web-api.md` — OWASP Top 10:2025 + API Security Top 10:2023 mapped onto the house backend, with unsafe/safe code per stack and Flags per category.
-- `references/security-llm-agentic.md` — OWASP LLM Top 10:2025 + Agentic Top 10:2026, governing principles, and a router → sub-agent → tool reference design showing where each control lives.
-- `references/security-topics.md` — password storage, sessions/tokens, file uploads, headers/CSP, rate limiting, error handling, security logging vocabulary, secrets in code, React/Vite frontend security (incl. the Microsoft SSO token-storage exception), untrusted parsing (XML/XXE, archives, spreadsheet formula injection), and post-quantum readiness & crypto-agility (§11: harvest-now-decrypt-later, TLS 1.3 + `X25519MLKEM768`, symmetric key wrap, algorithm ids, PQ library status and sizes, crypto inventory, Mosca test).
-- `references/security-cicd-and-deploy.md` — everything outside the app code: CI/CD pipeline integrity (expression injection, least-privilege job tokens, SHA-pinning, artifact integrity) and pipeline secrets (OIDC with narrow trust, no long-lived creds, log/artifact scanning, ephemeral runners), container image hardening, Azure App Service configuration, and the edge / request-smuggling footprint. Flags per section.
-- `references/security-threat-model-and-tests.md` — when/how to threat-model (STRIDE + AI template), ASVS 5.0 chapter mapping, security test templates (pytest, Vitest, xUnit, LLM evals), local-only tooling.
-
-**Evals**
-- `evals/` — test cases for routing and behaviour (`claude plugin eval` / skill-creator format) and `evals/trigger-queries.json` for tuning the description. See `evals/README.md`.
