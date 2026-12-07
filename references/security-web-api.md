@@ -214,7 +214,7 @@ if cfg.Env == "local" {
 | Python (uv) | `uv.lock` | `uv sync --frozen` | `pip-audit` (or `uv run pip-audit`) |
 | Python (pip) | hashed `requirements.txt` | `pip install --require-hashes -r requirements.txt` | `pip-audit -r requirements.txt` |
 | Node | `package-lock.json` / `pnpm-lock.yaml` | `npm ci` / `pnpm install --frozen-lockfile` | `npm audit --omit=dev` / `pnpm audit --prod` |
-| .NET | `packages.lock.json` (`RestorePackagesWithLockFile`) | `dotnet restore --locked-mode` | `dotnet list package --vulnerable --include-transitive` |
+| .NET (incl. WPF) | `packages.lock.json` (`RestorePackagesWithLockFile`); for WPF also `.config/dotnet-tools.json` pinning `vpk` (`desktop-wpf.md` §9) | `dotnet restore --locked-mode`, `dotnet tool restore` | `dotnet list package --vulnerable --include-transitive` |
 | Go | `go.sum` (+ `GOFLAGS=-mod=readonly` in CI) | `go mod download && go mod verify` | `govulncheck ./...` (reports only vulnerable code that's actually reachable) |
 | Android (Gradle) | `gradle/verification-metadata.xml` (dependency verification) + version catalog + wrapper checksum (`distributionSha256Sum`) | `./gradlew --dependency-verification strict build` | OWASP `dependency-check` Gradle plugin, or the platform's dependency scanning (Dependabot / Renovate) |
 | Flutter (pub) | `pubspec.lock` + `ios/Podfile.lock` (+ the Gradle row above for `android/`) | `flutter pub get --enforce-lockfile` | OSV-Scanner over `pubspec.lock`, or the platform's dependency scanning (Dependabot `pub` ecosystem); check the licence of every new package |
