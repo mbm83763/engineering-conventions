@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 650" width="960" height="650" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 700" width="960" height="700" role="img" aria-labelledby="title desc">
   <title id="title">How the engineering-conventions skill routes work</title>
-  <desc id="desc">Nine kinds of task on the left connect to SKILL.md in the middle, which loads one group of reference files on the right: backend, frontend, mobile (Android or Flutter), desktop (WPF), firmware, any-stack, or security (plus the product-analytics companion). Five rules at the bottom apply to every task.</desc>
+  <desc id="desc">Ten kinds of task on the left connect to SKILL.md in the middle, which loads one group of reference files on the right: backend, frontend, mobile (Android or Flutter), desktop (WPF), smart contracts (Solidity), firmware, any-stack, or security (plus the product-analytics companion). Five rules at the bottom apply to every task.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
@@ -10,7 +10,7 @@
     .t1 { fill: #191919; } .t2 { fill: #57606a; }
     .wire { fill: none; stroke: #8c959f; stroke-width: 1.5; }
     .dot { fill: #8c959f; }
-    .g-be { fill: #257de0; } .g-fe { fill: #f47230; } .g-mo { fill: #00b894; } .g-dt { fill: #8250df; }
+    .g-be { fill: #257de0; } .g-fe { fill: #f47230; } .g-mo { fill: #00b894; } .g-dt { fill: #8250df; } .g-sc { fill: #1b7c83; }
     .g-fw { fill: #f2a600; } .g-any { fill: #ee7fac; } .g-sec { fill: #008a17; }
     @media (prefers-color-scheme: dark) {
       .bg { fill: #0d1117; stroke: #30363d; }
@@ -18,12 +18,12 @@
       .router { fill: #0d1117; stroke: #efefef; }
       .t1 { fill: #efefef; } .t2 { fill: #9da7b3; }
       .wire { stroke: #6e7681; } .dot { fill: #6e7681; }
-      .g-be { fill: #338ced; } .g-fe { fill: #e76624; } .g-mo { fill: #00a888; } .g-dt { fill: #a371f7; }
+      .g-be { fill: #338ced; } .g-fe { fill: #e76624; } .g-mo { fill: #00a888; } .g-dt { fill: #a371f7; } .g-sc { fill: #39c5cf; }
       .g-fw { fill: #d28e05; } .g-any { fill: #e24d8b; } .g-sec { fill: #0aac23; }
     }
   </style>
 
-  <rect class="bg" x="0.5" y="0.5" width="959" height="649" rx="12"/>
+  <rect class="bg" x="0.5" y="0.5" width="959" height="699" rx="12"/>
 
   <text class="t1" x="32" y="44" font-size="22" font-weight="700">How the skill routes work</text>
   <text class="t2" x="32" y="68" font-size="14">SKILL.md reads the task and loads only the reference files it needs. Five rules apply to every task.</text>
@@ -32,27 +32,29 @@
   <text class="t2" x="410" y="98" font-size="11" font-weight="700" letter-spacing="1" text-anchor="middle">ROUTER</text>
   <text class="t2" x="560" y="98" font-size="11" font-weight="700" letter-spacing="1">REFERENCE FILES LOADED</text>
 
-  <!-- wires: task -> router (task centres 128 + 48i, router centre 320) -->
+  <!-- wires: task -> router (task centres 128 + 48i, router centre 344) -->
   <g class="wire">
-    <path d="M280 128 C 308 128, 308 320, 336 320"/>
-    <path d="M280 176 C 308 176, 308 320, 336 320"/>
-    <path d="M280 224 C 308 224, 308 320, 336 320"/>
-    <path d="M280 272 C 308 272, 308 320, 336 320"/>
-    <path d="M280 320 L 336 320"/>
-    <path d="M280 368 C 308 368, 308 320, 336 320"/>
-    <path d="M280 416 C 308 416, 308 320, 336 320"/>
-    <path d="M280 464 C 308 464, 308 320, 336 320"/>
-    <path d="M280 512 C 308 512, 308 320, 336 320"/>
+    <path d="M280 128 C 308 128, 308 344, 336 344"/>
+    <path d="M280 176 C 308 176, 308 344, 336 344"/>
+    <path d="M280 224 C 308 224, 308 344, 336 344"/>
+    <path d="M280 272 C 308 272, 308 344, 336 344"/>
+    <path d="M280 320 C 308 320, 308 344, 336 344"/>
+    <path d="M280 368 C 308 368, 308 344, 336 344"/>
+    <path d="M280 416 C 308 416, 308 344, 336 344"/>
+    <path d="M280 464 C 308 464, 308 344, 336 344"/>
+    <path d="M280 512 C 308 512, 308 344, 336 344"/>
+    <path d="M280 560 C 308 560, 308 344, 336 344"/>
   </g>
   <!-- wires: router -> reference groups -->
   <g class="wire">
-    <path d="M484 320 C 522 320, 522 138, 560 138"/>
-    <path d="M484 320 C 522 320, 522 210, 560 210"/>
-    <path d="M484 320 C 522 320, 522 275, 560 275"/>
-    <path d="M484 320 C 522 320, 522 333, 560 333"/>
-    <path d="M484 320 C 522 320, 522 391, 560 391"/>
-    <path d="M484 320 C 522 320, 522 456, 560 456"/>
-    <path d="M484 320 C 522 320, 522 521, 560 521"/>
+    <path d="M484 344 C 522 344, 522 138, 560 138"/>
+    <path d="M484 344 C 522 344, 522 210, 560 210"/>
+    <path d="M484 344 C 522 344, 522 275, 560 275"/>
+    <path d="M484 344 C 522 344, 522 333, 560 333"/>
+    <path d="M484 344 C 522 344, 522 391, 560 391"/>
+    <path d="M484 344 C 522 344, 522 449, 560 449"/>
+    <path d="M484 344 C 522 344, 522 514, 560 514"/>
+    <path d="M484 344 C 522 344, 522 579, 560 579"/>
   </g>
 
   <!-- tasks -->
@@ -74,32 +76,37 @@
     <text class="t1" x="64" y="276.5">WPF window, ViewModel, update</text>
 
     <rect class="panel" x="32" y="302" width="248" height="36" rx="8"/>
-    <circle class="g-fw" cx="50" cy="320" r="5"/>
-    <text class="t1" x="64" y="324.5">ESP32 task, GATT, NVS, OTA</text>
+    <circle class="g-sc" cx="50" cy="320" r="5"/>
+    <text class="t1" x="64" y="324.5">Contract, deploy script, dApp</text>
 
     <rect class="panel" x="32" y="350" width="248" height="36" rx="8"/>
-    <circle class="g-any" cx="50" cy="368" r="5"/>
-    <text class="t1" x="64" y="372.5">Bug, failing test, error</text>
+    <circle class="g-fw" cx="50" cy="368" r="5"/>
+    <text class="t1" x="64" y="372.5">ESP32 task, GATT, NVS, OTA</text>
 
     <rect class="panel" x="32" y="398" width="248" height="36" rx="8"/>
     <circle class="g-any" cx="50" cy="416" r="5"/>
-    <text class="t1" x="64" y="420.5">Setup, config, event tracking</text>
+    <text class="t1" x="64" y="420.5">Bug, failing test, error</text>
 
     <rect class="panel" x="32" y="446" width="248" height="36" rx="8"/>
     <circle class="g-any" cx="50" cy="464" r="5"/>
-    <text class="t1" x="64" y="468.5">Commit, PR, version bump</text>
+    <text class="t1" x="64" y="468.5">Setup, config, event tracking</text>
 
     <rect class="panel" x="32" y="494" width="248" height="36" rx="8"/>
-    <circle class="g-sec" cx="50" cy="512" r="5"/>
-    <text class="t1" x="64" y="516.5">Auth, crypto, secrets, review</text>
+    <circle class="g-any" cx="50" cy="512" r="5"/>
+    <text class="t1" x="64" y="516.5">Commit, PR, version bump</text>
+
+    <rect class="panel" x="32" y="542" width="248" height="36" rx="8"/>
+    <circle class="g-sec" cx="50" cy="560" r="5"/>
+    <text class="t1" x="64" y="564.5">Auth, crypto, secrets, review</text>
+
   </g>
 
   <!-- router -->
-  <rect class="router" x="336" y="280" width="148" height="80" rx="10" stroke-width="2"/>
-  <text class="t1 mono" x="410" y="317" font-size="16" font-weight="700" text-anchor="middle">SKILL.md</text>
-  <text class="t2" x="410" y="338" font-size="12" text-anchor="middle">picks the files</text>
-  <circle class="dot" cx="336" cy="320" r="3"/>
-  <circle class="dot" cx="484" cy="320" r="3"/>
+  <rect class="router" x="336" y="304" width="148" height="80" rx="10" stroke-width="2"/>
+  <text class="t1 mono" x="410" y="341" font-size="16" font-weight="700" text-anchor="middle">SKILL.md</text>
+  <text class="t2" x="410" y="362" font-size="12" text-anchor="middle">picks the files</text>
+  <circle class="dot" cx="336" cy="344" r="3"/>
+  <circle class="dot" cx="484" cy="344" r="3"/>
 
   <!-- reference groups -->
   <rect class="panel" x="560" y="106" width="368" height="64" rx="8"/>
@@ -125,33 +132,38 @@
   <text class="t2 mono" x="578" y="348" font-size="12">desktop-wpf</text>
 
   <rect class="panel" x="560" y="366" width="368" height="50" rx="8"/>
-  <circle class="g-fw" cx="578" cy="382" r="5"/>
-  <text class="t1" x="590" y="386.5" font-size="13" font-weight="700">Firmware</text>
-  <text class="t2 mono" x="578" y="406" font-size="12">firmware-esp-idf</text>
+  <circle class="g-sc" cx="578" cy="382" r="5"/>
+  <text class="t1" x="590" y="386.5" font-size="13" font-weight="700">Smart contracts</text>
+  <text class="t2 mono" x="578" y="406" font-size="12">contracts-solidity</text>
 
-  <rect class="panel" x="560" y="424" width="368" height="64" rx="8"/>
-  <circle class="g-any" cx="578" cy="440" r="5"/>
-  <text class="t1" x="590" y="444.5" font-size="13" font-weight="700">Any stack</text>
-  <text class="t2 mono" x="578" y="464" font-size="12">debugging · tooling-and-config · git-and-release</text>
-  <text class="t2 mono" x="578" y="480" font-size="12">product-analytics · analytics-* (4 files)</text>
+  <rect class="panel" x="560" y="424" width="368" height="50" rx="8"/>
+  <circle class="g-fw" cx="578" cy="440" r="5"/>
+  <text class="t1" x="590" y="444.5" font-size="13" font-weight="700">Firmware</text>
+  <text class="t2 mono" x="578" y="464" font-size="12">firmware-esp-idf</text>
 
-  <rect class="panel" x="560" y="496" width="368" height="50" rx="8"/>
-  <circle class="g-sec" cx="578" cy="512" r="5"/>
-  <text class="t1" x="590" y="516.5" font-size="13" font-weight="700">Security</text>
-  <text class="t2 mono" x="578" y="536" font-size="12">security-owasp → nine detail files</text>
+  <rect class="panel" x="560" y="482" width="368" height="64" rx="8"/>
+  <circle class="g-any" cx="578" cy="500" r="5"/>
+  <text class="t1" x="590" y="504.5" font-size="13" font-weight="700">Any stack</text>
+  <text class="t2 mono" x="578" y="524" font-size="12">debugging · tooling-and-config · git-and-release</text>
+  <text class="t2 mono" x="578" y="540" font-size="12">product-analytics · analytics-* (4 files)</text>
+
+  <rect class="panel" x="560" y="554" width="368" height="50" rx="8"/>
+  <circle class="g-sec" cx="578" cy="570" r="5"/>
+  <text class="t1" x="590" y="574.5" font-size="13" font-weight="700">Security</text>
+  <text class="t2 mono" x="578" y="594" font-size="12">security-owasp → ten detail files</text>
 
   <!-- always-apply rules -->
-  <text class="t2" x="32" y="568" font-size="11" font-weight="700" letter-spacing="1">ALWAYS APPLY, ON EVERY TASK</text>
+  <text class="t2" x="32" y="626" font-size="11" font-weight="700" letter-spacing="1">ALWAYS APPLY, ON EVERY TASK</text>
   <g font-size="13" text-anchor="middle">
-    <rect class="panel" x="32" y="580" width="196" height="40" rx="20"/>
-    <text class="t1" x="130" y="604.5">Environment restrictions</text>
-    <rect class="panel" x="240" y="580" width="72" height="40" rx="20"/>
-    <text class="t1" x="276" y="604.5">Scope</text>
-    <rect class="panel" x="324" y="580" width="160" height="40" rx="20"/>
-    <text class="t1" x="404" y="604.5">SEMVER &amp; changelog</text>
-    <rect class="panel" x="496" y="580" width="200" height="40" rx="20"/>
-    <text class="t1" x="596" y="604.5">Verification before done</text>
-    <rect class="panel" x="708" y="580" width="220" height="40" rx="20"/>
-    <text class="t1" x="818" y="604.5">Post-implementation docs</text>
+    <rect class="panel" x="32" y="638" width="196" height="40" rx="20"/>
+    <text class="t1" x="130" y="662.5">Environment restrictions</text>
+    <rect class="panel" x="240" y="638" width="72" height="40" rx="20"/>
+    <text class="t1" x="276" y="662.5">Scope</text>
+    <rect class="panel" x="324" y="638" width="160" height="40" rx="20"/>
+    <text class="t1" x="404" y="662.5">SEMVER &amp; changelog</text>
+    <rect class="panel" x="496" y="638" width="200" height="40" rx="20"/>
+    <text class="t1" x="596" y="662.5">Verification before done</text>
+    <rect class="panel" x="708" y="638" width="220" height="40" rx="20"/>
+    <text class="t1" x="818" y="662.5">Post-implementation docs</text>
   </g>
 </svg>

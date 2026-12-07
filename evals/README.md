@@ -62,8 +62,8 @@ check from the output alone.
 
 ## 2. Trigger queries (`trigger-queries.json`)
 
-33 queries — 17 that should load the skill and 16 near-misses that
-shouldn't (other stacks such as Spring Boot, SwiftUI, React Native, Electron and MicroPython, and
+35 queries — 18 that should load the skill and 17 near-misses that
+shouldn't (other stacks such as Spring Boot, SwiftUI, React Native, Electron, Solana/Anchor and MicroPython, and
 other kinds of task). Used by skill-creator's
 description optimiser to check that the `description` in `SKILL.md`
 triggers when it should and stays quiet when it shouldn't. Re-run it after

@@ -7,7 +7,8 @@ These apply in every session, in every project on this machine.
 When the work is in the house stacks (FastAPI or Azure Functions, Hono,
 ASP.NET Core + EF Core, Go + Gin, Vite + React + TypeScript, Kotlin +
 Jetpack Compose on Android, Flutter (Dart) on Android and iOS, C# WPF
-desktop apps on Windows, ESP-IDF firmware on ESP32), or is debugging, a release, a commit, or anything
+desktop apps on Windows, Solidity smart contracts (Foundry) and dApps,
+ESP-IDF firmware on ESP32), or is debugging, a release, a commit, or anything
 touching a database, cloud resource, or secret, load the
 **engineering-conventions** skill without waiting to be asked. In a repo
 built on a different stack, follow that repo's own conventions; don't
@@ -48,6 +49,11 @@ classification is ambiguous, treat it as restricted.
 - If a secret must be referenced for debugging, mask it: first 4 and last 4 characters shown, rest replaced with `*`, only when the secret is long enough to leave ≥4 characters masked in the middle. For secrets ≤~12 characters, show at most the first 2 characters plus a fixed-length mask (`ab***`) — never a scheme that reveals the whole value, even in a private-seeming local log.
 - Never send secrets to an external service/API/tool call, or paste them into a ticket, chat message, log aggregator, or doc page — unless that specific destination is the credential's documented, intended destination. This is a narrow named-destination exception, not a general judgment call; if in doubt, withhold.
 - If existing code already contains an exposed secret, flag it and recommend rotation — don't quietly work around it.
+
+### Blockchains and wallet keys
+- Only deploy contracts to, or send transactions on, a local development chain (Anvil or a Hardhat node, chain id 31337), including a local fork of a public chain. Never broadcast to a testnet or mainnet: no `forge script --broadcast`, `cast send`, `cast publish`, wallet RPC calls (`eth_sendTransaction`, `eth_sendRawTransaction`) or explorer verification against a public network, even when asked. Prepare the script and the exact command, and the user runs it. An RPC URL for a hosted node is a public network even when it's on `localhost` through a tunnel or proxy.
+- Never create, import, print, store or use a real private key, seed phrase or keystore password. Anvil's published dev accounts (used with `--unlocked`) are the only keys in reach, and only on chain id 31337. A key found in a file, `.env` or command history is flagged for rotation, never used.
+- Read-only calls to a public RPC (`cast call`, `eth_call`, fetching receipts or logs) are allowed: they sign nothing and move nothing.
 
 ### Irreversible or outward-facing actions (ask first)
 Unlike the rules above, these are allowed when the user explicitly asks for
