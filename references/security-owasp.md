@@ -43,6 +43,7 @@ consolidated review checklist. The detail lives in four sibling files.
 | Planning a feature, picking ASVS depth, writing security tests, running scanners | `security-threat-model-and-tests.md` |
 | Android app: token/secret storage, network security config, exported components, WebViews, BLE pairing and permissions, release hardening | `mobile-android.md` §4–6 and §11 — OWASP Mobile Top 10:2024 (M1–M10) / MASVS mapping. The API it calls is still reviewed with `security-web-api.md` |
 | Flutter app: secure storage, iOS ATS, TLS adapter and pinning, deep links, WebViews, BLE, platform channels, release hardening | `mobile-flutter.md` §4–6, §9 and §12 — OWASP Mobile Top 10:2024 (M1–M10); `mobile-android.md` §5 and §8 for the `android/` host. The API it calls is still reviewed with `security-web-api.md` |
+| WPF desktop app: direct database access, DPAPI token storage, secrets in the binary or `appsettings.json`, code signing and the update feed, process launching, XAML loading, WebView2, named pipes | `desktop-wpf.md` §5, §7, §9–10 and §13 — OWASP Desktop App Security Top 10:2021 (DA1–DA10). The API it calls is still reviewed with `security-web-api.md`; a shared database it connects to, with `backend-database.md` |
 | ESP32 firmware: key storage, flash encryption, Secure Boot, BLE GATT input, OTA, debug interfaces | `firmware-esp-idf.md` §5–7 and §11 — OWASP IoT Top 10 (I1–I10) mapping |
 | A protocol between devices (phone ↔ peripheral ↔ API): challenge-response, signatures, replay | `firmware-esp-idf.md` §9 for the device side, `security-web-api.md` A04/A07 for the server side, and a threat model (`security-threat-model-and-tests.md` §1–2) covering every hop |
 | Any review | This file's §3, plus the detail file(s) for what the change touches |
@@ -110,6 +111,11 @@ Quick pass for any review. Each line names its source.
 - [ ] No secrets in `VITE_*`; tokens not in web storage or persisted stores
 - [ ] CSRF covered for cookie auth; redirects same-origin only; user URLs protocol-checked
 
+**Desktop (WPF)** (`desktop-wpf.md`)
+- [ ] Nothing secret in the binary or `appsettings.json`; tokens under DPAPI or MSAL's cache (DA3, §7)
+- [ ] Direct database access only for an internal tool, with per-user logins, database-enforced permissions, verified TLS, and no migrations from the app (DA2 / DA5 / DA7, §5)
+- [ ] Releases code-signed and the update feed HTTPS-only; no shell launch of untrusted strings, no `XamlReader` on untrusted input (DA1 / DA8, §9–10)
+
 **Build, deploy & runtime** (`security-cicd-and-deploy.md`)
 - [ ] No event data interpolated into pipeline shell steps; job token least-privilege; actions/workflows pinned to SHA (A03)
 - [ ] Cloud auth via OIDC with repo+ref-scoped trust; no long-lived secret in CI; logs/artifacts secret-scanned (A03)
@@ -138,18 +144,18 @@ Quick pass for any review. Each line names its source.
 | A09 Security Logging & Alerting Failures | API9 Improper Inventory Management | LLM09 Misinformation | ASI09 Human-Agent Trust Exploitation |
 | A10 Mishandling of Exceptional Conditions | API10 Unsafe Consumption of APIs | LLM10 Unbounded Consumption | ASI10 Rogue Agents |
 
-| Mobile Top 10:2024 (`mobile-android.md` §11, `mobile-flutter.md` §12) | IoT Top 10:2018 (`firmware-esp-idf.md` §11) |
-|---|---|
-| M1 Improper Credential Usage | I1 Weak, Guessable, or Hardcoded Passwords |
-| M2 Inadequate Supply Chain Security | I2 Insecure Network Services |
-| M3 Insecure Authentication/Authorization | I3 Insecure Ecosystem Interfaces |
-| M4 Insufficient Input/Output Validation | I4 Lack of Secure Update Mechanism |
-| M5 Insecure Communication | I5 Use of Insecure or Outdated Components |
-| M6 Inadequate Privacy Controls | I6 Insufficient Privacy Protection |
-| M7 Insufficient Binary Protections | I7 Insecure Data Transfer and Storage |
-| M8 Security Misconfiguration | I8 Lack of Device Management |
-| M9 Insecure Data Storage | I9 Insecure Default Settings |
-| M10 Insufficient Cryptography | I10 Lack of Physical Hardening |
+| Mobile Top 10:2024 (`mobile-android.md` §11, `mobile-flutter.md` §12) | Desktop App Security Top 10:2021 (`desktop-wpf.md` §13) | IoT Top 10:2018 (`firmware-esp-idf.md` §11) |
+|---|---|---|
+| M1 Improper Credential Usage | DA1 Injections | I1 Weak, Guessable, or Hardcoded Passwords |
+| M2 Inadequate Supply Chain Security | DA2 Broken Authentication & Session Management | I2 Insecure Network Services |
+| M3 Insecure Authentication/Authorization | DA3 Sensitive Data Exposure | I3 Insecure Ecosystem Interfaces |
+| M4 Insufficient Input/Output Validation | DA4 Improper Cryptography Usage | I4 Lack of Secure Update Mechanism |
+| M5 Insecure Communication | DA5 Improper Authorization | I5 Use of Insecure or Outdated Components |
+| M6 Inadequate Privacy Controls | DA6 Security Misconfiguration | I6 Insufficient Privacy Protection |
+| M7 Insufficient Binary Protections | DA7 Insecure Communication | I7 Insecure Data Transfer and Storage |
+| M8 Security Misconfiguration | DA8 Poor Code Quality | I8 Lack of Device Management |
+| M9 Insecure Data Storage | DA9 Using Components with Known Vulnerabilities | I9 Insecure Default Settings |
+| M10 Insufficient Cryptography | DA10 Insufficient Logging & Monitoring | I10 Lack of Physical Hardening |
 
 **Severity when tagging findings:**
 - **CRITICAL:** remotely exploitable data exposure or unauthorized action.

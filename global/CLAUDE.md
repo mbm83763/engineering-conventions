@@ -6,8 +6,8 @@ These apply in every session, in every project on this machine.
 
 When the work is in the house stacks (FastAPI or Azure Functions, Hono,
 ASP.NET Core + EF Core, Go + Gin, Vite + React + TypeScript, Kotlin +
-Jetpack Compose on Android, Flutter (Dart) on Android and iOS, ESP-IDF
-firmware on ESP32), or is debugging, a release, a commit, or anything
+Jetpack Compose on Android, Flutter (Dart) on Android and iOS, C# WPF
+desktop apps on Windows, ESP-IDF firmware on ESP32), or is debugging, a release, a commit, or anything
 touching a database, cloud resource, or secret, load the
 **engineering-conventions** skill without waiting to be asked. In a repo
 built on a different stack, follow that repo's own conventions; don't

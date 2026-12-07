@@ -16,6 +16,7 @@ are the ones the Verification Before Done rule in `SKILL.md` runs.
 9. [Kotlin (Android)](#9-kotlin-android)
 10. [ESP-IDF (firmware)](#10-esp-idf-firmware)
 11. [Flutter (Dart)](#11-flutter-dart)
+12. [WPF (.NET desktop)](#12-wpf-net-desktop)
 - [Flags](#flags)
 
 ---
@@ -34,6 +35,7 @@ runs this first, and the README names it.
 | Go | `task check` (or `make check`): `test -z "$(gofmt -l .)" && go vet ./... && golangci-lint run && sqlc diff && go test -race ./...` | `Taskfile.yml` / `Makefile` (§8) |
 | Android (Gradle) | `./gradlew check assembleDebug` | Gradle tasks (§9) |
 | Flutter | `task check`: `dart format --output=none --set-exit-if-changed . && flutter analyze --fatal-infos && flutter test` (generated-code drift is checked in CI, §11) | `Taskfile.yml` (§11) |
+| WPF (.NET desktop) | Same as .NET: `dotnet build -warnaserror && dotnet test && dotnet format --verify-no-changes`; the FlaUI project is excluded from `check` and run separately when a desktop session is available (§12) | `Taskfile.yml` / a script in `build/` |
 | ESP-IDF | `idf.py build` for the firmware, plus the host-target test app build + run | `Taskfile.yml` / a script in `tools/` (§10) |
 | **Monorepo** (several of the above) | `task check` at the root runs each package's own check, in dependency order, and fails if any fails | Root `Taskfile.yml` ([go-task](https://taskfile.dev) — one cross-platform tool, works on Windows without `make`) |
 
@@ -141,6 +143,7 @@ setting, never its value (`security-topics.md` §8).
 | Go | One `Config` struct in `internal/core/config`, parsed **once** in `main.go` with `caarlos0/env` (`env:"DATABASE_PATH,required"`, `envDefault:`), then validated; passed down by constructor, never read from a package global. Secrets are a `Secret` string type whose `String()`/`LogValue()` return `***` |
 | Android | Per-build-type `buildConfigField`s in `build.gradle.kts` (`API_BASE_URL` per `debug`/`release`), read through one `AppConfig` injected by Hilt. **Nothing in an APK is secret** — it can be unpacked; secrets the app needs come from the backend after login |
 | Flutter | `--dart-define-from-file=config/<env>.json` (non-secret values only), read once with `String.fromEnvironment` into an `AppConfig` provider (`mobile-flutter.md` §8). Same rule as Android: nothing in the app binary is secret |
+| WPF (.NET desktop) | `appsettings.json` copied to the output folder, bound to options with `.ValidateDataAnnotations().ValidateOnStart()` as in .NET (`desktop-wpf.md` §9). It ships to every user's machine, so **nothing in it is secret**; user preferences live in a separate per-user file under `%LOCALAPPDATA%` |
 | ESP-IDF | Build-time options in `Kconfig.projbuild` + committed `sdkconfig.defaults` (`sdkconfig` itself is generated and gitignored). Per-device values and secrets (keys, IDs) are written to **NVS at provisioning**, never compiled in (`firmware-esp-idf.md` §6) |
 
 **Rules**
@@ -248,6 +251,48 @@ tasks:
       - flutter test
 ```
 
+## 12. WPF (.NET desktop)
+
+Everything in §4 applies (`global.json`, `Directory.Build.props`, Central
+Package Management, lockfiles, `.editorconfig`, xUnit). The desktop additions:
+
+| Concern | Convention |
+|---|---|
+| Target | `net10.0-windows` with `<UseWPF>true</UseWPF>` and `<OutputType>WinExe</OutputType>`; test projects that touch only ViewModels and services target `net10.0-windows` too but never start WPF. Builds need Windows |
+| Entry point | App.xaml built as a `Page`, a custom `Main` with `VelopackApp.Build().Run()` first, `<StartupObject>` set (`desktop-wpf.md` §2, §9) |
+| Manifest | `app.manifest` committed: PerMonitorV2 DPI awareness, `asInvoker`, the Windows 10/11 `supportedOS` entry |
+| Analyzers | The CommunityToolkit.Mvvm analyzers that ship with the package stay on (MVVMTK diagnostics are errors under `TreatWarningsAsErrors`); no `LangVersion=preview` |
+| Tools | `vpk` as a **local** dotnet tool in `.config/dotnet-tools.json`, at the same version as the `Velopack` package; restored with `dotnet tool restore` |
+| Tests | xUnit in `tests/<App>.Tests` (in `check`); FlaUI in `tests/<App>.UiTests`, **not** in `check`, because it needs an interactive desktop (`desktop-wpf.md` §11) |
+| Release | `dotnet publish -c Release --self-contained -r win-x64`, then `vpk pack` with signing options from CI secrets; nothing to sign with in the repo |
+
+```xml
+<!-- Directory.Build.props (WPF repo) — on top of the §4 settings -->
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)VERSION').Trim())</Version>
+  </PropertyGroup>
+</Project>
+```
+
+```yaml
+# Taskfile.yml (WPF app)
+version: '3'
+tasks:
+  check:
+    cmds:
+      - dotnet build -warnaserror
+      - dotnet test tests/{{.APP}}.Tests
+      - dotnet format --verify-no-changes
+  ui-test:
+    cmds:
+      - dotnet test tests/{{.APP}}.UiTests
+```
+
 ---
 
 ## Flags
@@ -267,5 +312,6 @@ tasks:
 - Go: `gofmt` drift, `go mod tidy` drift, no `-race` in tests, or generated sqlc code out of date
 - Android: library versions outside the version catalog, Android Lint warnings not treated as errors, a committed keystore or signing password, R8 off in `release`
 - Flutter: an unpinned SDK (no `.fvmrc`), `pubspec.lock` not committed, generated files missing or out of date, `analyze` infos not treated as fatal, a `dependency_overrides` entry with no comment
+- WPF: a secret in `appsettings.json`; `vpk` not pinned as a local tool or at a different version from the `Velopack` package; `LangVersion=preview`; FlaUI tests inside `check`; App.xaml still the `ApplicationDefinition` with Velopack in `OnStartup`
 - ESP-IDF: a committed `sdkconfig`, an uncommitted `dependencies.lock`, an unpinned IDF version, or `-Werror` off for project components
 - Monorepo: no root `check` that runs every package's check, or root-level tool config that overrides a package's own

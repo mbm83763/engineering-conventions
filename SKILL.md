@@ -1,6 +1,6 @@
 ---
 name: engineering-conventions
-description: House engineering conventions for FastAPI, Azure Functions, Hono, ASP.NET Core/EF Core and Go (Gin) backends, React + TypeScript frontends, Jetpack Compose Android apps (incl. BLE), Flutter (Dart, Riverpod) apps on Android and iOS, and ESP-IDF firmware on ESP32 — architecture, API design, database, logging, tooling and config, UX, accessibility, performance, OWASP security (web, API, LLM, mobile, IoT), crypto (incl. post-quantum), product analytics and event tracking, debugging, proof before done, and git/release (SEMVER, changelog, patch notes, PRs). Use it whenever writing, reviewing, scaffolding, debugging, or discussing code in these stacks — endpoints, pages, components, forms, queries, prompts, tools, auth, crypto, secrets, tracked events — and when committing, opening a PR, bumping a version, or finishing an implementation, and before running anything that touches a database, cloud resource, or secret. Trigger even on short asks like "add an endpoint", "fix this bug", "bump the version", or "done", and infer the stack from context.
+description: House engineering conventions for FastAPI, Azure Functions, Hono, ASP.NET Core/EF Core and Go (Gin) backends, React + TypeScript frontends, Jetpack Compose Android apps (incl. BLE), Flutter (Dart, Riverpod) apps on Android and iOS, WPF (C#, MVVM) desktop apps on Windows, and ESP-IDF firmware on ESP32 — architecture, API design, database, logging, tooling and config, UX, accessibility, performance, OWASP security (web, API, LLM, mobile, desktop, IoT), crypto (incl. post-quantum), product analytics and event tracking, debugging, proof before done, and git/release (SEMVER, changelog, patch notes, PRs). Use it whenever writing, reviewing, scaffolding, debugging, or discussing code in these stacks — endpoints, pages, components, forms, queries, prompts, tools, auth, crypto, secrets, tracked events — and when committing, opening a PR, bumping a version, or finishing an implementation, and before running anything that touches a database, cloud resource, or secret. Trigger even on short asks like "add an endpoint", "fix this bug", "bump the version", or "done", and infer the stack from context.
 ---
 
 # Engineering Conventions
@@ -18,6 +18,7 @@ these areas — don't wait to be reminded.
 | Frontend | Vite + React + TypeScript, Tailwind CSS v4, shadcn/ui, TanStack Query/Table, Axios, React Router v7 (data mode), React Hook Form + Zod 4, Zustand, Motion, dnd-kit, Sonner |
 | Mobile | Kotlin + Jetpack Compose (Android), ViewModel + StateFlow, Hilt, Retrofit/OkHttp + kotlinx.serialization, Android BLE |
 | Mobile (Flutter) | Flutter + Dart on Android and iOS, Riverpod 3 (riverpod_generator), go_router + go_router_builder, Dio + retrofit, freezed + json_serializable, drift, flutter_secure_storage, flutter_reactive_ble, pigeon, gen-l10n |
+| Desktop | C# WPF on .NET 10 (`net10.0-windows`), CommunityToolkit.Mvvm, Generic Host DI, MaterialDesignInXaml, typed `HttpClient` clients, EF Core (SQLite locally; direct PostgreSQL / SQL Server for internal tools), Serilog file logging, Velopack |
 | Firmware | ESP-IDF (C) on ESP32-family chips, FreeRTOS, NimBLE, NVS, libsodium / mbedTLS |
 
 ## How to use this skill
@@ -38,6 +39,8 @@ these areas — don't wait to be reminded.
      - Any Kotlin/Compose screen, ViewModel, API client, token storage, BLE scan/GATT code, or Android build config → `references/mobile-android.md` (plus `frontend-ux.md` for UX laws and accessibility, which apply to screens too)
    - **Mobile (Flutter)**
      - Any Dart/Flutter widget, Riverpod provider or controller, go_router route, Dio/retrofit client, token storage, BLE code, drift database, pigeon channel, code generation, or flavor/build config → `references/mobile-flutter.md` (plus `frontend-ux.md` for UX laws and accessibility). For anything under the app's `android/` folder (manifest, `network_security_config.xml`, exported components, Gradle, signing) → also `references/mobile-android.md`
+   - **Desktop (WPF)**
+     - Any WPF window, view, ViewModel, command, navigation or dialog, Generic Host setup, typed `HttpClient`, token storage, EF Core context (local SQLite or a shared database), logging, Velopack packaging or update, or `.csproj`/`app.manifest` change in a WPF app → `references/desktop-wpf.md` (plus `frontend-ux.md` for UX laws and accessibility). When the app queries a shared database directly → also `references/backend-database.md`
    - **Firmware (ESP-IDF)**
      - Any ESP32 component, task, BLE advertising/GATT service, NVS/key storage, partition table, or `sdkconfig` change → `references/firmware-esp-idf.md`
    - **Any stack**
@@ -53,6 +56,7 @@ these areas — don't wait to be reminded.
        - Threat model before building, ASVS depth, security tests, scanners → `references/security-threat-model-and-tests.md`
        - Android app security (token storage, network config, exported components, BLE) → `references/mobile-android.md` §4–6, §11 (OWASP Mobile Top 10)
        - Flutter app security (secure storage, iOS ATS, TLS adapter, deep links, WebViews, BLE, platform channels, release hardening) → `references/mobile-flutter.md` §4–6, §9, §12 (OWASP Mobile Top 10), plus `references/mobile-android.md` §5 for the Android host
+       - WPF app security (direct database access, token storage with DPAPI, secrets in the binary, code signing and updates, process launching, XAML, WebView2, IPC) → `references/desktop-wpf.md` §5, §7, §9–10, §13 (OWASP Desktop App Security Top 10)
        - Firmware security (key storage, flash encryption, Secure Boot, GATT input, OTA) and device protocols → `references/firmware-esp-idf.md` §5–7, §9, §11 (OWASP IoT Top 10)
 3. If a task spans layers (e.g. "add an order endpoint and the page for it", or "change the check-in protocol on the beacon, app and API"), load the file for every layer it touches.
 4. **Reviewing existing code** — any review, not only one labelled "security": load `references/security-owasp.md` **in addition to** the layer file(s), plus the security detail file(s) it routes to. Use each file's **Flags** lists as checklists, then the consolidated checklist in `security-owasp.md` §3. Tag security findings with their OWASP ID (e.g. `A01 / API1`).
@@ -69,10 +73,11 @@ unambiguous only within its group. When a reference names no file, use this map:
 | | `frontend-app-shell-and-quality.md` | §11–20 |
 | | `frontend-ux.md` | §21–29 |
 | Backend architecture | `backend-architecture.md` | named sections; "API item N" = the 20 API design conventions |
-| Own numbering (§1 upward, per file) | `backend-function-apps.md`, `backend-database.md`, `backend-logging.md`, `mobile-android.md`, `mobile-flutter.md`, `firmware-esp-idf.md`, `debugging.md`, `tooling-and-config.md`, `git-and-release.md`, `security-owasp.md`, `security-llm-agentic.md`, `security-topics.md`, `security-cicd-and-deploy.md`, `security-threat-model-and-tests.md`, `product-analytics.md`, `analytics-business-events.md`, `analytics-process-mining.md`, `analytics-providers.md`, `analytics-cloud-options.md` | Always cited with the file name |
+| Own numbering (§1 upward, per file) | `backend-function-apps.md`, `backend-database.md`, `backend-logging.md`, `mobile-android.md`, `mobile-flutter.md`, `desktop-wpf.md`, `firmware-esp-idf.md`, `debugging.md`, `tooling-and-config.md`, `git-and-release.md`, `security-owasp.md`, `security-llm-agentic.md`, `security-topics.md`, `security-cicd-and-deploy.md`, `security-threat-model-and-tests.md`, `product-analytics.md`, `analytics-business-events.md`, `analytics-process-mining.md`, `analytics-providers.md`, `analytics-cloud-options.md` | Always cited with the file name |
 | OWASP categories | `security-web-api.md` | A01–A10, API1–API10 |
 | | `mobile-android.md` §11 | M1–M10 (Mobile Top 10:2024) |
 | | `mobile-flutter.md` §12 | M1–M10 (Mobile Top 10:2024) |
+| | `desktop-wpf.md` §13 | DA1–DA10 (Desktop App Security Top 10:2021) |
 | | `firmware-esp-idf.md` §11 | I1–I10 (IoT Top 10:2018) |
 
 ---
@@ -152,9 +157,10 @@ the docs check and the version bump.
    | Frontend | `tsc --noEmit`, `vitest run`, `eslint`, `vite build`; Playwright for a change to a critical flow |
    | Android (Kotlin) | `./gradlew check assembleDebug` (lint, detekt/ktlint, unit tests); `connectedCheck` for instrumented/Compose UI tests when an emulator or device is attached |
    | Flutter (Dart) | `dart format --output=none --set-exit-if-changed .`, `flutter analyze --fatal-infos`, `flutter test`; `flutter test integration_test` when an emulator or device is attached; `flutter build apk --debug` when the Android host changed. iOS builds need macOS — on Windows, report them as unverified with the exact command |
+   | WPF (.NET desktop) | `dotnet build -warnaserror` (warnings read, not skipped), `dotnet test`, `dotnet format --verify-no-changes`; the FlaUI suite (`tests/<App>.UiTests`) when an interactive desktop session is available. Visual layout, installer and update behaviour need a human — report them as unverified with the exact steps |
    | Firmware (ESP-IDF) | `idf.py build` (warnings read, `-Werror` on project components), host-target Unity tests (`idf.py --preview set-target linux` build of the test app); on-device behaviour (BLE, radio, power, flashing) needs a human — report it as unverified with the exact steps |
 
-   For a behaviour change, also exercise it the way a user would — call the endpoint or open the page against **local** services only (Environment Restrictions). For mobile (Android or Flutter) and firmware, an emulator or host-target test is evidence for logic, never for radio/BLE behaviour on real hardware. For a bug fix, the regression test must have been seen failing before the fix (`references/debugging.md`).
+   For a behaviour change, also exercise it the way a user would — call the endpoint, open the page or run the desktop app against **local** services only (Environment Restrictions). For mobile (Android or Flutter) and firmware, an emulator or host-target test is evidence for logic, never for radio/BLE behaviour on real hardware. For a bug fix, the regression test must have been seen failing before the fix (`references/debugging.md`).
 2. **Run them in full** and read the whole output and the exit code — not the last line, not a filtered summary.
 3. **Report the evidence** with the claim: what ran and the result (e.g. "`pytest`: 142 passed; `ruff check`: clean").
 
