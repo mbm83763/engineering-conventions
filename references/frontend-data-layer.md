@@ -104,6 +104,7 @@ export const router = createBrowserRouter([
 | Response validation | **Mandatory** — every response parsed through its Zod schema at the `lib/api` boundary; `ZodError` on contract drift surfaces loudly, never swallowed |
 | Defaults | Global `staleTime`/`gcTime`/`retry` set once on `QueryClient`; overridden per-hook only with a comment explaining why |
 | Errors | Mutations surface errors via return value/`onError`; containers decide toast/inline display |
+| dApps | wagmi hooks are TanStack Query hooks on the same `queryClient`; they follow this table's layering (feature hooks, called from containers), plus the chain rules in `contracts-solidity.md` §9 |
 
 ```ts
 // lib/api/client.ts — single configured instance

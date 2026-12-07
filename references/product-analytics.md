@@ -155,6 +155,7 @@ feature (`backend-architecture.md` → "Cross-feature shared code").
 - **Android** calls `core/analytics` from ViewModels, never from composables. Business outcomes come from the API, not the app.
 - **Flutter** calls the analytics provider from controllers, never from widgets. Business outcomes come from the API, not the app.
 - **WPF** calls `Core/Analytics` from ViewModels, never from Views or code-behind. An app that talks to an API gets business outcomes from the API, like mobile; an app that writes to a shared database directly records them itself, in the write's own `SaveChanges`.
+- **Smart contracts** emit events, not analytics. The backend indexer turns finalized contract events into business events through the outbox (`contracts-solidity.md` §8); the dApp's frontend events follow the frontend rules, and **never carry wallet addresses** to an analytics vendor (`contracts-solidity.md` §10).
 - **Firmware** emits no analytics. Device health belongs to device management (`firmware-esp-idf.md` §11, I8).
 - **The business-event tables** are in house database style in `analytics-business-events.md` §4.
 
