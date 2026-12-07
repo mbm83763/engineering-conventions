@@ -217,6 +217,7 @@ if cfg.Env == "local" {
 | .NET | `packages.lock.json` (`RestorePackagesWithLockFile`) | `dotnet restore --locked-mode` | `dotnet list package --vulnerable --include-transitive` |
 | Go | `go.sum` (+ `GOFLAGS=-mod=readonly` in CI) | `go mod download && go mod verify` | `govulncheck ./...` (reports only vulnerable code that's actually reachable) |
 | Android (Gradle) | `gradle/verification-metadata.xml` (dependency verification) + version catalog + wrapper checksum (`distributionSha256Sum`) | `./gradlew --dependency-verification strict build` | OWASP `dependency-check` Gradle plugin, or the platform's dependency scanning (Dependabot / Renovate) |
+| Flutter (pub) | `pubspec.lock` + `ios/Podfile.lock` (+ the Gradle row above for `android/`) | `flutter pub get --enforce-lockfile` | OSV-Scanner over `pubspec.lock`, or the platform's dependency scanning (Dependabot `pub` ecosystem); check the licence of every new package |
 | ESP-IDF | `dependencies.lock` (component manager) + a pinned IDF version | `idf.py reconfigure` with the lockfile committed (fails on drift) | Espressif security advisories for the pinned IDF; the `esp-idf-sbom` tool (generate an SPDX SBOM for the project, then run its vulnerability `check` against it) |
 
 - A new dependency is a decision, not a reflex. Prefer the stdlib or a package already present. Check that it's maintained and is the real name (typosquats such as `requets` or `python-dateutils`). Check its install scripts (`postinstall`) for Node.
@@ -230,6 +231,7 @@ if cfg.Env == "local" {
 - CI using `npm install` / unfrozen sync instead of the frozen install
 - Go: a `replace` directive pointing at a local path or fork with no comment; `go.sum` entries deleted to "fix" a build
 - Gradle: dependency verification off, or a repository added (`maven { url ... }`) without content filtering
+- pub: `pubspec.lock` not committed for an app; `dependency_overrides` with no comment; a git dependency without a `ref:` pinned to a commit
 
 ---
 

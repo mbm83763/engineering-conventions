@@ -10,6 +10,10 @@ UX laws and accessibility apply to screens exactly as to pages
 (`frontend-ux.md`); this file adds only what is Android-specific. Tooling and
 the `check` command are in `tooling-and-config.md` §9.
 
+**Flutter apps** use `mobile-flutter.md`; this file still governs their
+`android/` host project (manifest, network security config, exported
+components, Gradle, signing).
+
 ## Table of contents
 1. [Folder structure](#1-folder-structure)
 2. [Layering and state](#2-layering-and-state)

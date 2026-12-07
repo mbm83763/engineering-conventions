@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-labelledby="title desc">
   <title id="title">How the engineering-conventions skill routes work</title>
-  <desc id="desc">Eight kinds of task on the left connect to SKILL.md in the middle, which loads one group of reference files on the right: backend, frontend, mobile, firmware, any-stack, or security (plus the product-analytics companion). Five rules at the bottom apply to every task.</desc>
+  <desc id="desc">Eight kinds of task on the left connect to SKILL.md in the middle, which loads one group of reference files on the right: backend, frontend, mobile (Android or Flutter), firmware, any-stack, or security (plus the product-analytics companion). Five rules at the bottom apply to every task.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
@@ -65,7 +65,7 @@
 
     <rect class="panel" x="32" y="206" width="248" height="36" rx="8"/>
     <circle class="g-mo" cx="50" cy="224" r="5"/>
-    <text class="t1" x="64" y="228.5">Android screen, BLE scan</text>
+    <text class="t1" x="64" y="228.5">Android or Flutter screen, BLE</text>
 
     <rect class="panel" x="32" y="254" width="248" height="36" rx="8"/>
     <circle class="g-fw" cx="50" cy="272" r="5"/>
@@ -111,7 +111,7 @@
   <rect class="panel" x="560" y="250" width="368" height="50" rx="8"/>
   <circle class="g-mo" cx="578" cy="266" r="5"/>
   <text class="t1" x="590" y="270.5" font-size="13" font-weight="700">Mobile</text>
-  <text class="t2 mono" x="578" y="290" font-size="12">mobile-android</text>
+  <text class="t2 mono" x="578" y="290" font-size="12">mobile-android · mobile-flutter</text>
 
   <rect class="panel" x="560" y="308" width="368" height="50" rx="8"/>
   <circle class="g-fw" cx="578" cy="324" r="5"/>
@@ -127,7 +127,7 @@
   <rect class="panel" x="560" y="438" width="368" height="50" rx="8"/>
   <circle class="g-sec" cx="578" cy="454" r="5"/>
   <text class="t1" x="590" y="458.5" font-size="13" font-weight="700">Security</text>
-  <text class="t2 mono" x="578" y="478" font-size="12">security-owasp → seven detail files</text>
+  <text class="t2 mono" x="578" y="478" font-size="12">security-owasp → eight detail files</text>
 
   <!-- always-apply rules -->
   <text class="t2" x="32" y="518" font-size="11" font-weight="700" letter-spacing="1">ALWAYS APPLY, ON EVERY TASK</text>

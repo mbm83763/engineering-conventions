@@ -143,16 +143,17 @@ interface BusinessEventRecorder {
 Analytics is app-wide, so its contracts live in `core/`, never inside one
 feature (`backend-architecture.md` → "Cross-feature shared code").
 
-| Piece | Backend (FastAPI / Hono / ASP.NET Core) | Go (Gin) | Frontend | Android |
-|---|---|---|---|---|
-| `ProductAnalytics` + no-op and vendor adapters | `app/core/analytics/` | `core/analytics` | `lib/analytics/`, exposed through a hook | `core/analytics` |
-| `BusinessEventRecorder` | `app/core/events/` | `core/events`; each consuming `service.go` declares the small interface it needs | — | — |
-| Recording a business event | In the feature's `service.*`, in the same unit of work (`app/core/unit-of-work.*`, EF `SaveChanges`, the SQLAlchemy session) | In the `core/db.WithTx` callback, with the same `*sqlc.Queries` | — | — |
-| Outbox relay | The project's job runner: a timer trigger on Azure Functions (`backend-function-apps.md`), a `BackgroundService` in ASP.NET Core, a worker process for FastAPI or Hono | A worker goroutine started in `main.go` with the app's context | — | — |
-| Tracking plan | `docs/tracking-plan.md` at the repo root (a monorepo has one plan) | same | same | same |
+| Piece | Backend (FastAPI / Hono / ASP.NET Core) | Go (Gin) | Frontend | Android | Flutter |
+|---|---|---|---|---|---|
+| `ProductAnalytics` + no-op and vendor adapters | `app/core/analytics/` | `core/analytics` | `lib/analytics/`, exposed through a hook | `core/analytics` | `lib/core/analytics/`, exposed as a provider |
+| `BusinessEventRecorder` | `app/core/events/` | `core/events`; each consuming `service.go` declares the small interface it needs | — | — | — |
+| Recording a business event | In the feature's `service.*`, in the same unit of work (`app/core/unit-of-work.*`, EF `SaveChanges`, the SQLAlchemy session) | In the `core/db.WithTx` callback, with the same `*sqlc.Queries` | — | — | — |
+| Outbox relay | The project's job runner: a timer trigger on Azure Functions (`backend-function-apps.md`), a `BackgroundService` in ASP.NET Core, a worker process for FastAPI or Hono | A worker goroutine started in `main.go` with the app's context | — | — | — |
+| Tracking plan | `docs/tracking-plan.md` at the repo root (a monorepo has one plan) | same | same | same | same |
 
 - **Frontend events** go in containers or hooks, never in presentational components (`frontend-data-layer.md` §2). The `lib/analytics` adapter swallows and logs its own failures.
 - **Android** calls `core/analytics` from ViewModels, never from composables. Business outcomes come from the API, not the app.
+- **Flutter** calls the analytics provider from controllers, never from widgets. Business outcomes come from the API, not the app.
 - **Firmware** emits no analytics. Device health belongs to device management (`firmware-esp-idf.md` §11, I8).
 - **The business-event tables** are in house database style in `analytics-business-events.md` §4.
 
