@@ -15,6 +15,7 @@ are the ones the Verification Before Done rule in `SKILL.md` runs.
 8. [Go](#8-go)
 9. [Kotlin (Android)](#9-kotlin-android)
 10. [ESP-IDF (firmware)](#10-esp-idf-firmware)
+11. [Flutter (Dart)](#11-flutter-dart)
 - [Flags](#flags)
 
 ---
@@ -32,11 +33,12 @@ runs this first, and the README names it.
 | .NET | `dotnet build -warnaserror && dotnet test && dotnet format --verify-no-changes` | `Makefile` / a script in `build/` |
 | Go | `task check` (or `make check`): `test -z "$(gofmt -l .)" && go vet ./... && golangci-lint run && sqlc diff && go test -race ./...` | `Taskfile.yml` / `Makefile` (§8) |
 | Android (Gradle) | `./gradlew check assembleDebug` | Gradle tasks (§9) |
+| Flutter | `task check`: `dart format --output=none --set-exit-if-changed . && flutter analyze --fatal-infos && flutter test` (generated-code drift is checked in CI, §11) | `Taskfile.yml` (§11) |
 | ESP-IDF | `idf.py build` for the firmware, plus the host-target test app build + run | `Taskfile.yml` / a script in `tools/` (§10) |
 | **Monorepo** (several of the above) | `task check` at the root runs each package's own check, in dependency order, and fails if any fails | Root `Taskfile.yml` ([go-task](https://taskfile.dev) — one cross-platform tool, works on Windows without `make`) |
 
 A check never modifies files. Fixing (`ruff format`, `eslint --fix`,
-`dotnet format`, `gofmt -w`, `ktlintFormat`) is a separate `fix`/`format` command.
+`dotnet format`, `gofmt -w`, `ktlintFormat`, `dart format .`) is a separate `fix`/`format` command.
 
 In a monorepo, each package (`backend/`, `web/`, `mobile/`, `firmware/`…)
 keeps its own stack's tooling and config exactly as if it were its own repo;
@@ -138,6 +140,7 @@ setting, never its value (`security-topics.md` §8).
 | React (Vite) | `lib/env.ts` parses `import.meta.env` with Zod. Only `VITE_*` variables reach the browser, and none of them are secret (`security-topics.md` §9) |
 | Go | One `Config` struct in `internal/core/config`, parsed **once** in `main.go` with `caarlos0/env` (`env:"DATABASE_PATH,required"`, `envDefault:`), then validated; passed down by constructor, never read from a package global. Secrets are a `Secret` string type whose `String()`/`LogValue()` return `***` |
 | Android | Per-build-type `buildConfigField`s in `build.gradle.kts` (`API_BASE_URL` per `debug`/`release`), read through one `AppConfig` injected by Hilt. **Nothing in an APK is secret** — it can be unpacked; secrets the app needs come from the backend after login |
+| Flutter | `--dart-define-from-file=config/<env>.json` (non-secret values only), read once with `String.fromEnvironment` into an `AppConfig` provider (`mobile-flutter.md` §8). Same rule as Android: nothing in the app binary is secret |
 | ESP-IDF | Build-time options in `Kconfig.projbuild` + committed `sdkconfig.defaults` (`sdkconfig` itself is generated and gitignored). Per-device values and secrets (keys, IDs) are written to **NVS at provisioning**, never compiled in (`firmware-esp-idf.md` §6) |
 
 **Rules**
@@ -204,6 +207,47 @@ linters:
 | Format + static analysis | `clang-format` with a committed `.clang-format`; `idf.py clang-check` (clang-tidy) in the security pass |
 | Tests | Unity tests in each component's `test/` folder, built into a `test_app/`; logic that doesn't touch hardware runs on the **`linux` host target** in `check`. On-target tests (`pytest-embedded`) need a board — report them as unverified when none is attached (`firmware-esp-idf.md` §10) |
 
+## 11. Flutter (Dart)
+
+| Concern | Convention |
+|---|---|
+| Versions | Flutter SDK pinned with **FVM** (`.fvmrc` committed; run as `fvm flutter ...`) and matched in CI; `environment: sdk:` and `flutter:` constraints in `pubspec.yaml` |
+| Dependencies | `pubspec.lock` committed (always, for an app) and `ios/Podfile.lock` committed; CI installs with `flutter pub get --enforce-lockfile` (`security-web-api.md` A03). `dependency_overrides` only with a comment saying why and when it goes. The `android/` host keeps Gradle dependency verification (§9) |
+| Lint | `analysis_options.yaml` includes `package:flutter_lints/flutter.yaml` plus the strict language modes (`strict-casts`, `strict-inference`, `strict-raw-types`) and extra rules (`avoid_print`, `unawaited_futures`, `prefer_final_locals`); generated files excluded from analysis; `flutter analyze --fatal-infos` in `check` |
+| Format | `dart format` with the default style — no custom page width unless the project already has one |
+| Code generation | `build_runner` (riverpod_generator, freezed, json_serializable, retrofit_generator, go_router_builder, drift_dev, flutter_gen_runner), plus `flutter gen-l10n` and `pigeon`, all run by one `generate` task. Generated files are **committed**; CI runs `task generate` on a clean checkout and fails on `git diff --exit-code` — the `check` itself never regenerates (`mobile-flutter.md` §9) |
+| Tests | `flutter_test` + `mocktail` (no mockito codegen); drift's generated migration tests; `integration_test` on a device or emulator (`mobile-flutter.md` §10) |
+| Release | `--obfuscate --split-debug-info` with symbols kept as CI artifacts; Android signing per §9, from env/CI secrets; iOS signing from CI, nothing in the repo |
+
+```yaml
+# analysis_options.yaml
+include: package:flutter_lints/flutter.yaml
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  exclude: ["**/*.g.dart", "**/*.freezed.dart", "lib/gen/**", "lib/l10n/app_localizations*.dart"]
+linter:
+  rules: [avoid_print, unawaited_futures, prefer_final_locals]
+```
+
+```yaml
+# Taskfile.yml (Flutter package)
+version: '3'
+tasks:
+  generate:
+    cmds:
+      - dart run build_runner build --delete-conflicting-outputs
+      - flutter gen-l10n
+      - for f in pigeons/*.dart; do dart run pigeon --input "$f"; done
+  check:
+    cmds:
+      - dart format --output=none --set-exit-if-changed .
+      - flutter analyze --fatal-infos
+      - flutter test
+```
+
 ---
 
 ## Flags
@@ -222,5 +266,6 @@ linters:
 - A rolled-out flag still in the code a release later
 - Go: `gofmt` drift, `go mod tidy` drift, no `-race` in tests, or generated sqlc code out of date
 - Android: library versions outside the version catalog, Android Lint warnings not treated as errors, a committed keystore or signing password, R8 off in `release`
+- Flutter: an unpinned SDK (no `.fvmrc`), `pubspec.lock` not committed, generated files missing or out of date, `analyze` infos not treated as fatal, a `dependency_overrides` entry with no comment
 - ESP-IDF: a committed `sdkconfig`, an uncommitted `dependencies.lock`, an unpinned IDF version, or `-Werror` off for project components
 - Monorepo: no root `check` that runs every package's check, or root-level tool config that overrides a package's own

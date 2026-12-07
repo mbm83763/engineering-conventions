@@ -7,6 +7,7 @@ House rules for how code gets built, reviewed, verified and released, packaged a
 | Backend | FastAPI or Azure Functions (Python), Hono (TypeScript), ASP.NET Core + EF Core, Go + Gin + sqlc |
 | Frontend | Vite + React + TypeScript, Tailwind v4, shadcn/ui, TanStack Query/Table, React Hook Form + Zod 4 |
 | Mobile | Kotlin + Jetpack Compose on Android, Hilt, Retrofit/OkHttp, Android BLE |
+| Mobile (Flutter) | Flutter + Dart on Android and iOS, Riverpod 3, go_router, Dio + retrofit, freezed, drift, flutter_reactive_ble |
 | Firmware | ESP-IDF on ESP32 chips, FreeRTOS, NimBLE, NVS, libsodium / mbedTLS |
 
 In a repo built on a different stack, the skill follows that repo's own conventions instead.
@@ -25,7 +26,7 @@ In a repo built on a different stack, the skill follows that repo's own conventi
 
 ## Security
 
-![security-owasp.md is the entry point and sends each concern to one of seven detail files, each tagged with its OWASP list](docs/images/security-map.svg)
+![security-owasp.md is the entry point and sends each concern to one of eight detail files, each tagged with its OWASP list](docs/images/security-map.svg)
 
 Security work and every code review start at `references/security-owasp.md`. It holds the consolidated checklist and routes each concern to the file that covers it:
 
@@ -34,7 +35,7 @@ Security work and every code review start at `references/security-owasp.md`. It 
 - topic cheat sheets
 - CI/CD and deployment
 - threat modeling and ASVS
-- the Mobile and IoT Top 10 mappings in the Android and firmware files
+- the Mobile and IoT Top 10 mappings in the Android, Flutter and firmware files
 
 Every finding is tagged with its ID (`A01 / API1`, `LLM06`, `M9`, `I7`).
 
@@ -73,6 +74,7 @@ references/                 one file per area; loaded only when the task needs i
   backend-*.md              architecture, Azure Functions, database, logging
   frontend-*.md             data layer, UI and interaction, app shell, UX laws
   mobile-android.md         Kotlin + Compose, Keystore, BLE, OWASP Mobile Top 10
+  mobile-flutter.md         Flutter + Riverpod, secure storage, iOS ATS, BLE, codegen, OWASP Mobile Top 10
   firmware-esp-idf.md       ESP-IDF, NVS, Secure Boot, GATT, OWASP IoT Top 10
   security-*.md             OWASP entry point and detail files (see above)
   debugging.md, tooling-and-config.md, git-and-release.md
@@ -85,7 +87,7 @@ docs/images/                the illustrations in this README
 
 ## Evals
 
-`evals/` holds eleven behaviour cases in the `claude plugin eval` format, plus 30 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
+`evals/` holds eleven behaviour cases in the `claude plugin eval` format, plus 31 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
 
 ![With the skill 9 of 11 graders passed, without it 8 of 11; the two with-skill failures were judge truncation and passed on re-run](docs/images/eval-results.svg)
 

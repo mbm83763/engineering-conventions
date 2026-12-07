@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 548" width="960" height="548" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-labelledby="title desc">
   <title id="title">How a security review is routed</title>
-  <desc id="desc">security-owasp.md is the entry point. It sends each concern to one of seven detail files: security-web-api (OWASP Top 10 A01 to A10 and API Security API1 to API10), security-llm-agentic (LLM01 to LLM10 and ASI01 to ASI10), security-topics (sections 1 to 11, including post-quantum), security-cicd-and-deploy (A02, A03), security-threat-model-and-tests (STRIDE, ASVS 5.0), and the security sections of mobile-android (M1 to M10) and firmware-esp-idf (I1 to I10).</desc>
+  <desc id="desc">security-owasp.md is the entry point. It sends each concern to one of eight detail files: security-web-api (OWASP Top 10 A01 to A10 and API Security API1 to API10), security-llm-agentic (LLM01 to LLM10 and ASI01 to ASI10), security-topics (sections 1 to 11, including post-quantum), security-cicd-and-deploy (A02, A03), security-threat-model-and-tests (STRIDE, ASVS 5.0), and the security sections of mobile-android (M1 to M10), mobile-flutter (M1 to M10) and firmware-esp-idf (I1 to I10).</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
@@ -23,7 +23,7 @@
     }
   </style>
 
-  <rect class="bg" x="0.5" y="0.5" width="959" height="547" rx="12"/>
+  <rect class="bg" x="0.5" y="0.5" width="959" height="599" rx="12"/>
 
   <text class="t1" x="32" y="44" font-size="22" font-weight="700">Security reviews start at one file</text>
   <text class="t2" x="32" y="68" font-size="14">security-owasp.md holds the review checklist and sends each concern to the file that covers it.</text>
@@ -40,6 +40,7 @@
     <path d="M272 288 C 301 288, 301 340, 330 340"/>
     <path d="M272 288 C 301 288, 301 392, 330 392"/>
     <path d="M272 288 C 301 288, 301 444, 330 444"/>
+    <path d="M272 288 C 301 288, 301 496, 330 496"/>
   </g>
 
   <!-- entry point -->
@@ -113,19 +114,27 @@
   </g>
   <g>
     <rect class="panel" x="330" y="422" width="598" height="44" rx="8"/>
-    <circle class="g-fw" cx="348" cy="437" r="5"/>
-    <text class="t1 mono" x="360" y="441" font-size="13"><tspan font-weight="700">firmware-esp-idf.md</tspan><tspan class="t2"> §5–7, §9, §11</tspan></text>
-    <text class="t2" x="360" y="458" font-size="12">Key storage, flash encryption, Secure Boot, GATT input, OTA</text>
+    <circle class="g-mo" cx="348" cy="437" r="5"/>
+    <text class="t1 mono" x="360" y="441" font-size="13"><tspan font-weight="700">mobile-flutter.md</tspan><tspan class="t2"> §4–6, §9, §12</tspan></text>
+    <text class="t2" x="360" y="458" font-size="12">Secure storage, iOS ATS, platform TLS, BLE, platform channels</text>
     <rect class="badge" x="852" y="433" width="60" height="22" rx="11"/>
-    <text class="t1 mono" x="882" y="448" font-size="11" text-anchor="middle">I1–I10</text>
+    <text class="t1 mono" x="882" y="448" font-size="11" text-anchor="middle">M1–M10</text>
+  </g>
+  <g>
+    <rect class="panel" x="330" y="474" width="598" height="44" rx="8"/>
+    <circle class="g-fw" cx="348" cy="489" r="5"/>
+    <text class="t1 mono" x="360" y="493" font-size="13"><tspan font-weight="700">firmware-esp-idf.md</tspan><tspan class="t2"> §5–7, §9, §11</tspan></text>
+    <text class="t2" x="360" y="510" font-size="12">Key storage, flash encryption, Secure Boot, GATT input, OTA</text>
+    <rect class="badge" x="852" y="485" width="60" height="22" rx="11"/>
+    <text class="t1 mono" x="882" y="500" font-size="11" text-anchor="middle">I1–I10</text>
   </g>
 
   <!-- legend + note -->
   <g font-size="12">
-    <circle class="g-sec" cx="38" cy="500" r="5"/><text class="t2" x="50" y="504">Security file</text>
-    <circle class="g-mo" cx="146" cy="500" r="5"/><text class="t2" x="158" y="504">Mobile file, security sections</text>
-    <circle class="g-fw" cx="344" cy="500" r="5"/><text class="t2" x="356" y="504">Firmware file, security sections</text>
-    <text class="t2" x="928" y="504" text-anchor="end">Colours match the routing diagram</text>
+    <circle class="g-sec" cx="38" cy="552" r="5"/><text class="t2" x="50" y="556">Security file</text>
+    <circle class="g-mo" cx="146" cy="552" r="5"/><text class="t2" x="158" y="556">Mobile files, security sections</text>
+    <circle class="g-fw" cx="350" cy="552" r="5"/><text class="t2" x="362" y="556">Firmware file, security sections</text>
+    <text class="t2" x="928" y="556" text-anchor="end">Colours match the routing diagram</text>
   </g>
-  <text class="t1" x="32" y="530" font-size="13">Every finding is tagged with its ID, such as A01 / API1, LLM06, ASI03, M9 or I7, and a severity.</text>
+  <text class="t1" x="32" y="582" font-size="13">Every finding is tagged with its ID, such as A01 / API1, LLM06, ASI03, M9 or I7, and a severity.</text>
 </svg>

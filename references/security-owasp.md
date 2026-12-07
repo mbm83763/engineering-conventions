@@ -42,6 +42,7 @@ consolidated review checklist. The detail lives in four sibling files.
 | CI/CD pipelines, pipeline secrets, container images, Azure App Service config, edge/proxy & request smuggling | `security-cicd-and-deploy.md` |
 | Planning a feature, picking ASVS depth, writing security tests, running scanners | `security-threat-model-and-tests.md` |
 | Android app: token/secret storage, network security config, exported components, WebViews, BLE pairing and permissions, release hardening | `mobile-android.md` §4–6 and §11 — OWASP Mobile Top 10:2024 (M1–M10) / MASVS mapping. The API it calls is still reviewed with `security-web-api.md` |
+| Flutter app: secure storage, iOS ATS, TLS adapter and pinning, deep links, WebViews, BLE, platform channels, release hardening | `mobile-flutter.md` §4–6, §9 and §12 — OWASP Mobile Top 10:2024 (M1–M10); `mobile-android.md` §5 and §8 for the `android/` host. The API it calls is still reviewed with `security-web-api.md` |
 | ESP32 firmware: key storage, flash encryption, Secure Boot, BLE GATT input, OTA, debug interfaces | `firmware-esp-idf.md` §5–7 and §11 — OWASP IoT Top 10 (I1–I10) mapping |
 | A protocol between devices (phone ↔ peripheral ↔ API): challenge-response, signatures, replay | `firmware-esp-idf.md` §9 for the device side, `security-web-api.md` A04/A07 for the server side, and a threat model (`security-threat-model-and-tests.md` §1–2) covering every hop |
 | Any review | This file's §3, plus the detail file(s) for what the change touches |
@@ -137,7 +138,7 @@ Quick pass for any review. Each line names its source.
 | A09 Security Logging & Alerting Failures | API9 Improper Inventory Management | LLM09 Misinformation | ASI09 Human-Agent Trust Exploitation |
 | A10 Mishandling of Exceptional Conditions | API10 Unsafe Consumption of APIs | LLM10 Unbounded Consumption | ASI10 Rogue Agents |
 
-| Mobile Top 10:2024 (`mobile-android.md` §11) | IoT Top 10:2018 (`firmware-esp-idf.md` §11) |
+| Mobile Top 10:2024 (`mobile-android.md` §11, `mobile-flutter.md` §12) | IoT Top 10:2018 (`firmware-esp-idf.md` §11) |
 |---|---|
 | M1 Improper Credential Usage | I1 Weak, Guessable, or Hardcoded Passwords |
 | M2 Inadequate Supply Chain Security | I2 Insecure Network Services |
