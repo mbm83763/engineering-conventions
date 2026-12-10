@@ -66,7 +66,7 @@ Skip it for internal refactors with no boundary change, copy/style changes, and 
 | Goal / tool abuse (AI) | Can untrusted text redirect the agent or make a tool do harm? | ASI01, ASI02, LLM06 |
 | Persistence (AI) | Can injected content survive into memory, summaries, or later turns? | ASI06 |
 | Cascade (AI) | If this stage returns garbage, does the next one fail closed? | ASI08, A10 |
-| Quantum (crypto) | Must any data stay secret, or any signature stay trusted, past 2030 while it's protected only by RSA/ECC? Can the algorithm be swapped without a breaking change? | A04, topics §11 |
+| Quantum (crypto) | Must any data stay secret, or any signature stay trusted, past 2030 while it's protected only by RSA/ECC? Can the algorithm be swapped without a breaking change? | A04, `security-topics.md` §11 |
 
 Every row needs a **mitigation location** (file/function) and a **test**, or an explicit entry under accepted risks.
 

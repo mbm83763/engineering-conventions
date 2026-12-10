@@ -84,10 +84,38 @@ references/                 one file per area; loaded only when the task needs i
   debugging.md, tooling-and-config.md, git-and-release.md
   product-analytics.md      analytics entry point: workflow, contracts, where the pieces live, privacy
   analytics-*.md            business events and outbox, process mining, providers, infrastructure
+  apple-hig.md              when and how to use Apple's HIG pages, and which to load per screen
+  hig-lookup.md             generated index of the HIG pages, with Apple's summary of each
+  hig/                      123 HIG pages in Apple's wording + the curated liquid-glass.md
 templates/tracking-plan.md  the tracking plan a project copies to docs/tracking-plan.md
+scripts/                    check-refs.mjs, contrast.mjs (+ tests), pull-hig.mjs
 evals/                      behaviour cases and trigger queries
 docs/images/                the illustrations in this README
+NOTICE.md                   where the HIG pages and the borrowed MIT files come from
 ```
+
+## Apple's Human Interface Guidelines
+
+Flutter apps ship to iOS, so the skill carries Apple's HIG: 123 pages in Apple's own wording, as pulled by [dickwu/apple-design-skill](https://github.com/dickwu/apple-design-skill). `references/apple-hig.md` says when to use them and which pages to load for what is on screen. Reviews cite them as `page.md › Heading`. **The pages are Apple's text, not covered by this repository's terms**; see [NOTICE.md](NOTICE.md).
+
+To refresh them from developer.apple.com (about 170 requests, Node 18+):
+
+```sh
+node scripts/pull-hig.mjs
+node scripts/check-refs.mjs
+```
+
+## Scripts
+
+All are Node with no dependencies.
+
+| Script | What it does |
+|---|---|
+| `scripts/check-refs.mjs` | Checks the skill's own cross-references: paths, `file.md` §N references, the section map in `SKILL.md`, Markdown links and anchors, HIG citations, and the `SKILL.md` length. Read-only |
+| `scripts/contrast.mjs <globals.css>` | WCAG contrast for every Tailwind/shadcn token pair, light and dark. Run from a project; read-only |
+| `scripts/pull-hig.mjs` | Re-pulls the HIG pages. The only script that uses the network or writes files |
+
+Tests: `node --test scripts/*.test.mjs`.
 
 ## Evals
 
@@ -132,4 +160,5 @@ The four cost $11.86 together. The Android baseline lost a point both times for 
 1. Change the reference file that owns the topic, and add a **Flags** line if reviewers should catch the problem.
 2. If the change adds a new area, add a routing line in `SKILL.md`.
 3. Add or update an eval case: copy a folder in `evals/`, change the prompt, and write one checkable statement per grader file.
-4. Open a pull request. Never commit straight to `main`; the formats are in `references/git-and-release.md`.
+4. Run `node scripts/check-refs.mjs` and `node --test scripts/*.test.mjs`; both must pass. Cite another file's section as `file.md` §N, with the full file name, never a shortened one.
+5. Open a pull request. Never commit straight to `main`; the formats are in `references/git-and-release.md`.

@@ -48,7 +48,7 @@ accessibility and performance see `frontend-ux.md`. For folder structure/data-la
 | Scale | Sizes come from the Tailwind type scale only, which is rem-based so browser zoom works. No `text-[13px]`-style arbitrary values |
 | Line length | Prose blocks capped with `max-w-prose` (~65 characters) |
 | Monospace | `font-mono` only for values people copy: user-facing IDs, hashes, commands, code. Never for labels, timestamps, metrics or decoration. A mono family counts toward the 2-family limit |
-| Contrast | ≥ **4.5:1** for normal text, ≥ **3:1** for large text (≥ 24px, or ≥ 18.66px bold), UI component borders and focus rings (WCAG 1.4.3 / 1.4.11). Checked for every foreground/background token pair in **both** light and `.dark` — `muted-foreground` on `muted`/`background` is the usual failure |
+| Contrast | ≥ **4.5:1** for normal text, ≥ **3:1** for large text (≥ 24px, or ≥ 18.66px bold), borders that identify a control (`--input`) and focus rings (`--ring`) (WCAG 1.4.3 / 1.4.11). The decorative `--border` on dividers and cards isn't held to 3:1. Checked for every foreground/background token pair in **both** light and `.dark` — `muted-foreground` on `muted`/`background` is the usual failure. **Proof:** `node <this skill>/scripts/contrast.mjs src/globals.css` prints every pair's ratio in both modes and exits 1 on a failure. Add `--pair success:background` for a semantic colour used as text. Stock shadcn neutral fails `muted-foreground` on `muted` (4.34:1) and `--input` (1.26:1), so fix those tokens when adopting it |
 
 ### Visual Direction
 

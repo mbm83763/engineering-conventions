@@ -127,7 +127,7 @@ CREATE TABLE business_event_outbox (
 CREATE INDEX IX_business_event_outbox_published_at_utc_created_at_utc ON business_event_outbox (published_at_utc, created_at_utc);
 ```
 
-- **PostgreSQL:** use the `timestamptz`, `uuid` and `jsonb` types from `backend-database.md` §3, plus a partial index `WHERE published_at_utc IS NULL` for the relay. **SQLite:** `STRICT` tables with the CHECKs from §3 there.
+- **PostgreSQL:** use the `timestamptz`, `uuid` and `jsonb` types from `backend-database.md` §3, plus a partial index `WHERE published_at_utc IS NULL` for the relay. **SQLite:** `STRICT` tables with the CHECKs from `backend-database.md` §3.
 - **Add `CHECK`s for `outcome`, `actor_type` and `reason_code`** using the values from the tracking plan.
 - **Column names follow the house; event fields follow §2.** The repository maps between them:
 

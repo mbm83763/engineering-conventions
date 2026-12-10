@@ -328,8 +328,20 @@ Dart has no macros, so generation is part of the build. Each generator owns one 
 - **Touch targets ≥ 48 × 48 dp** on Android and **44 × 44 pt** on iOS (Material's `MaterialTapTargetSize.padded` default — don't shrink it).
 - Every icon-only button has a `tooltip` (which also becomes its semantic label); custom controls get a `Semantics` label and role; decorative images are excluded from semantics. Group related text with `MergeSemantics`.
 - Support text scaling to 200%: no fixed-height text containers, no clamping `TextScaler` below the user's setting.
-- **Dark theme** and colour via `ThemeData` / `ColorScheme` tokens; never hard-coded colours in widgets. Use `.adaptive` constructors where platform conventions differ (switches, dialogs).
+- **Dark theme** and colour via `ThemeData` / `ColorScheme` tokens; never hard-coded colours in widgets.
 - Respect insets: `SafeArea` or the scaffold's padding, edge-to-edge on Android.
+
+**iOS.** For any iOS screen or iOS design review, also load `apple-hig.md` and cite Apple's pages as `page.md › Heading`.
+
+- **Choose per component: each platform's convention, or one shared design.** Record the choice in the theme file's header comment or `docs/design.md`. People notice back navigation, sheets, dialogs, switches, date pickers and tab bars first. Button labels use one capitalization style across the app: Apple uses title style ("Add to Cart", `buttons.md › Content`), Material uses sentence case.
+- **Where the app follows the platform**, use the adaptive constructors: `showAdaptiveDialog` with `AlertDialog.adaptive`, `Switch.adaptive`, `Checkbox.adaptive`, `Slider.adaptive`, `CircularProgressIndicator.adaptive`. They pick their look from `ThemeData.platform`.
+- **The iOS edge swipe goes back on every pushed route** (`gestures.md › Custom gestures`). Keep the default `pageTransitionsTheme`, which uses the Cupertino transition and its back gesture on iOS. A go_router `CustomTransitionPage` or `NoTransitionPage` on a pushed route doesn't get the gesture unless you add one. `PopScope(canPop: false)` blocks it, so use it only to confirm discarding unsaved changes.
+- **Sheets:** one at a time, a drag handle (`showDragHandle: true`), swipe to dismiss, and a Cancel or Close as well as Done (`sheets.md › Best practices`, `sheets.md › Mobile (iOS, iPadOS)`). A swipe over unsaved changes asks for confirmation.
+- **Layout follows the window, not the device** (`layout.md › Size classes`): breakpoints from `LayoutBuilder` or `MediaQuery.sizeOf(context)`. `Platform.isIOS`, a device model or an idiom never picks a layout. `MediaQuery.of(context).size` rebuilds on every MediaQuery change, so use `sizeOf`.
+- **Text scaling:** test at iOS's largest accessibility text size as well as 200% (`typography.md › Supporting Dynamic Type`).
+- **Blur and glass** (`BackdropFilter`) go only on floating bars and overlays, never behind scrolling content or on rows and cards (`liquid-glass.md › Where the material belongs`). Flutter has no reduce-transparency signal, so when `MediaQuery.highContrastOf(context)` is on, swap the blur for an opaque surface. Under `MediaQuery.disableAnimationsOf(context)`, drop the animation.
+- **Apple Pay:** only Apple's own button: the `pay` package's `ApplePayButton`, or the payment SDK's native one (e.g. `PlatformPayButton` in `flutter_stripe`). Never draw it (`apple-pay.md › Using Apple Pay buttons`). The mark is Apple's artwork, unaltered except for its height (`apple-pay.md › Apple Pay mark`).
+- **Sign in with Apple:** prefer `SignInWithAppleButton` from `sign_in_with_apple`. A custom button uses only Apple's logo artwork, keeps one of Apple's titles, and stays black or white (`sign-in-with-apple.md › Creating a custom Sign in with Apple button`). App Review checks it.
 - Long-running or radio operations (scan → connect → sign → submit) show **which step** is running and offer cancel; failures say what to do next ("Move closer to the beacon and try again"), not an error code.
 
 ## 12. OWASP Mobile Top 10 mapping
@@ -368,3 +380,5 @@ Dart has no macros, so generation is part of the build. Each generator owns one 
 - `mockito` codegen or `mocktail` where a simple fake would do
 - `--obfuscate` off in release builds, symbol files committed, or a signing password or key in the repo
 - Icon-only buttons without a `tooltip` or semantic label; touch targets under 48 dp / 44 pt; hard-coded colours
+- iOS (each pattern is a lead to open and confirm, not a finding on its own): Material-only dialogs, switches or pickers on iOS with no recorded shared-design choice; mixed button capitalization; `CustomTransitionPage`/`NoTransitionPage` on a pushed route, a global fade `pageTransitionsTheme`, or `PopScope(canPop: false)` with no unsaved-changes reason; `Platform.isIOS` or a device model choosing a layout; `MediaQuery.of(context).size`; `BackdropFilter` inside a list item, card or scroll view
+- A drawn Apple Pay button or mark: the Apple glyph (`U+F8FF`) or "Pay" text in a styled container, an icon-library Apple Pay glyph (`FontAwesomeIcons.applePay`, `SimpleIcons.applepay`), or an `apple_pay`/`applepay` image asset that isn't Apple's unaltered artwork

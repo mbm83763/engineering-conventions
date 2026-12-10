@@ -63,17 +63,17 @@ Quick pass for any review. Each line names its source.
 - [ ] Every route authenticated by default; public ones explicitly marked (A01)
 - [ ] Owned-resource queries scoped by caller identity, not request input; other-owner → 404 (A01 / API1)
 - [ ] Privileged operations behind their own scope/route group (A01 / API5)
-- [ ] JWT/session validation complete; session rotated on login; server-side logout (A07, topics §2)
-- [ ] Credential/OTP endpoints rate-limited per account and per IP (A07, topics §5)
+- [ ] JWT/session validation complete; session rotated on login; server-side logout (A07, `security-topics.md` §2)
+- [ ] Credential/OTP endpoints rate-limited per account and per IP (A07, `security-topics.md` §5)
 - [ ] OAuth/OIDC flows: `redirect_uri` exact-match allow-list, single-use session-bound `state`, PKCE, scope checked, ID token not accepted as an access token (A07)
 
 **Input & output**
 - [ ] Write schemas reject unknown fields; repository updates take a patch type limited to updatable fields; responses use DTOs, never entities (API3)
 - [ ] All queries parameterized; dynamic identifiers allow-listed; no shell with input (A05)
-- [ ] Output escaped at the sink; no raw HTML from input or model output (A05 / LLM05, topics §9)
-- [ ] Uploads checked by content, size-capped while streaming, stored privately (topics §3)
+- [ ] Output escaped at the sink; no raw HTML from input or model output (A05 / LLM05, `security-topics.md` §9)
+- [ ] Uploads checked by content, size-capped while streaming, stored privately (`security-topics.md` §3)
 - [ ] Page-size max, body limits, flow-level limits on sensitive flows (API4 / API6)
-- [ ] Untrusted XML parsed with DTD/external entities/XInclude disabled and expansion bounded; CSV/XLSX exports neutralize leading `= + - @` (A05 / A08, topics §10)
+- [ ] Untrusted XML parsed with DTD/external entities/XInclude disabled and expansion bounded; CSV/XLSX exports neutralize leading `= + - @` (A05 / A08, `security-topics.md` §10)
 
 **Integrity & dependencies**
 - [ ] Webhooks verified over the raw body, with timestamp window and replay check, before use (A08)
@@ -83,17 +83,17 @@ Quick pass for any review. Each line names its source.
 - [ ] Adapters validate third-party responses; every outbound call has a timeout (API10 / A10)
 
 **Crypto & secrets**
-- [ ] Argon2id/bcrypt for passwords; CSPRNG tokens stored hashed; constant-time compares (A04, topics §1)
-- [ ] Secrets only via the single loader, masked types, never logged or bundled (topics §8, §9)
-- [ ] TLS 1.3 with the hybrid PQ group not excluded; data keys wrapped symmetrically; AES-256 for new encryption; algorithm ids in formats and stored with keys; crypto inventory updated (A04, topics §11)
+- [ ] Argon2id/bcrypt for passwords; CSPRNG tokens stored hashed; constant-time compares (A04, `security-topics.md` §1)
+- [ ] Secrets only via the single loader, masked types, never logged or bundled (`security-topics.md` §8, §9)
+- [ ] TLS 1.3 with the hybrid PQ group not excluded; data keys wrapped symmetrically; AES-256 for new encryption; algorithm ids in formats and stored with keys; crypto inventory updated (A04, `security-topics.md` §11)
 
 **Configuration & errors**
-- [ ] Debug/docs gated to local; security headers + CSP set; CORS explicit (A02, topics §4)
-- [ ] Errors go through the envelope; no internals or echoed input; request ID returned (A02, topics §6)
+- [ ] Debug/docs gated to local; security headers + CSP set; CORS explicit (A02, `security-topics.md` §4)
+- [ ] Errors go through the envelope; no internals or echoed input; request ID returned (A02, `security-topics.md` §6)
 - [ ] Checks fail closed; no swallowed exceptions; bounded retries (A10)
 
 **Logging**
-- [ ] Security events use the shared vocabulary with request ID (A09, topics §7)
+- [ ] Security events use the shared vocabulary with request ID (A09, `security-topics.md` §7)
 - [ ] No secrets or unmasked personal data in logs, prompts, or traces (A09 / LLM02)
 
 **LLM & agents** (`security-llm-agentic.md`)
@@ -113,16 +113,16 @@ Quick pass for any review. Each line names its source.
 - [ ] CSRF covered for cookie auth; redirects same-origin only; user URLs protocol-checked
 
 **Desktop (WPF)** (`desktop-wpf.md`)
-- [ ] Nothing secret in the binary or `appsettings.json`; tokens under DPAPI or MSAL's cache (DA3, §7)
-- [ ] Direct database access only for an internal tool, with per-user logins, database-enforced permissions, verified TLS, and no migrations from the app (DA2 / DA5 / DA7, §5)
-- [ ] Releases code-signed and the update feed HTTPS-only; no shell launch of untrusted strings, no `XamlReader` on untrusted input (DA1 / DA8, §9–10)
+- [ ] Nothing secret in the binary or `appsettings.json`; tokens under DPAPI or MSAL's cache (DA3, `desktop-wpf.md` §7)
+- [ ] Direct database access only for an internal tool, with per-user logins, database-enforced permissions, verified TLS, and no migrations from the app (DA2 / DA5 / DA7, `desktop-wpf.md` §5)
+- [ ] Releases code-signed and the update feed HTTPS-only; no shell launch of untrusted strings, no `XamlReader` on untrusted input (DA1 / DA8, `desktop-wpf.md` §9–10)
 
 **Smart contracts** (`contracts-solidity.md`)
-- [ ] Privileged functions behind `Ownable2Step`/`AccessControl`, held by a multisig with a timelock on public chains; a stranger-rejected test for each (SC01, §3, §5)
-- [ ] Checks → effects → interactions, `nonReentrant` on calls out, `SafeERC20`, no spot prices or block randomness (SC03 / SC06 / SC08, §3)
-- [ ] Not upgradeable without a recorded reason; if UUPS, storage layout validated and `initialize` atomic (SC10, §4)
-- [ ] No private key anywhere in the repo, `.env` or CI; agent transactions only on a local chain (§7)
-- [ ] Backend acts only on finalized, self-fetched receipts; dApp simulates before writing and asks for exact approvals (§8–9)
+- [ ] Privileged functions behind `Ownable2Step`/`AccessControl`, held by a multisig with a timelock on public chains; a stranger-rejected test for each (SC01, `contracts-solidity.md` §3, §5)
+- [ ] Checks → effects → interactions, `nonReentrant` on calls out, `SafeERC20`, no spot prices or block randomness (SC03 / SC06 / SC08, `contracts-solidity.md` §3)
+- [ ] Not upgradeable without a recorded reason; if UUPS, storage layout validated and `initialize` atomic (SC10, `contracts-solidity.md` §4)
+- [ ] No private key anywhere in the repo, `.env` or CI; agent transactions only on a local chain (`contracts-solidity.md` §7)
+- [ ] Backend acts only on finalized, self-fetched receipts; dApp simulates before writing and asks for exact approvals (`contracts-solidity.md` §8–9)
 
 **Build, deploy & runtime** (`security-cicd-and-deploy.md`)
 - [ ] No event data interpolated into pipeline shell steps; job token least-privilege; actions/workflows pinned to SHA (A03)
@@ -170,3 +170,5 @@ Quick pass for any review. Each line names its source.
 - **HIGH:** exploitable with some precondition, or a missing control on money, account changes, or personal data.
 - **MEDIUM:** defense-in-depth gap on a real boundary.
 - **LOW:** hardening or hygiene.
+
+Each finding is written as What / Why / Fix, worst first, as set out in `SKILL.md` → Review output. Non-security findings in the same review use the scale given there.
