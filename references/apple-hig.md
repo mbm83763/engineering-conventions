@@ -15,7 +15,7 @@ dickwu/apple-design-skill under the MIT License. See `NOTICE.md`.
 |---|---|
 | A Flutter screen that ships to iOS (or macOS) | The pages below, plus `mobile-flutter.md` §11 for the Flutter names |
 | An iOS or macOS design review, or a question about Apple's guidelines | The pages below |
-| A React web app | Principles and foundations only (accessibility, color, typography, layout, writing). The frontend files stay the rule |
+| A React web app | Apple's principles only, never its platform values or iOS patterns: no pt sizes, no 44 pt targets, no "avoid an app-specific appearance setting". The frontend files' numbers and patterns stay the rule, e.g. 16px body text (`frontend-ui-interaction.md` §7) and the light/dark toggle (`frontend-app-shell-and-quality.md` §12) |
 | An Android app, or the Android side of a Flutter app | Not the HIG: Material conventions (`mobile-android.md`, `mobile-flutter.md` §11) |
 | Native SwiftUI, UIKit or AppKit | Not a house stack: follow that repo's own conventions. The pages still apply to its design |
 
@@ -33,9 +33,12 @@ dickwu/apple-design-skill under the MIT License. See `NOTICE.md`.
 5. **Findings follow `SKILL.md` → Review output.** The Why is the page citation. The Fix is
    written in the user's framework (`BottomNavigationBar` or `CupertinoTabBar`, not
    `UITabBarController`, for Flutter).
-6. **House rules hold where they are stricter**, e.g. 48 dp targets on Android beside Apple's
-   44 pt on iOS (`mobile-flutter.md` §11), and the contrast rules in
-   `frontend-ui-interaction.md` §7.
+6. **On a house stack, the house rule wins any conflict; the HIG only fills the gaps.** Where
+   the house deliberately follows Apple, the house file says so, e.g. title-style button labels
+   on iOS (`mobile-flutter.md` §11). Examples where the house rule stands: 48 dp targets on
+   Android beside Apple's 44 pt on iOS (`mobile-flutter.md` §11), and the contrast rules in
+   `frontend-ui-interaction.md` §7. A difference between a house rule and the HIG is not a
+   review finding.
 
 ## Always load
 

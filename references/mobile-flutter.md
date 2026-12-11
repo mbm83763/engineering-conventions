@@ -333,7 +333,17 @@ Dart has no macros, so generation is part of the build. Each generator owns one 
 
 **iOS.** For any iOS screen or iOS design review, also load `apple-hig.md` and cite Apple's pages as `page.md › Heading`.
 
-- **Choose per component: each platform's convention, or one shared design.** Record the choice in the theme file's header comment or `docs/design.md`. People notice back navigation, sheets, dialogs, switches, date pickers and tab bars first. Button labels use one capitalization style across the app: Apple uses title style ("Add to Cart", `buttons.md › Content`), Material uses sentence case.
+- **Choose per component: each platform's convention, or one shared design.** Record the choice in the theme file's header comment or `docs/design.md`. People notice back navigation, sheets, dialogs, switches, date pickers and tab bars first.
+- **Capitalization follows the platform, in English strings only.**
+  - **On iOS and macOS, title style where Apple asks for it:**
+    - button labels ("Add to Cart", `buttons.md › Content`);
+    - menu items (`menus.md › Labels`);
+    - segmented-control labels (`segmented-controls.md › Content`);
+    - column headings (`lists-and-tables.md › Content`);
+    - alert titles written as fragments ("Delete Draft?"). An alert title that is a complete sentence takes sentence style with ending punctuation (`alerts.md › Content`).
+  - **Everything else is sentence case on iOS too, and everything is sentence case on Android** (`frontend-ux.md` §29). That covers messages, alert body text, field labels, errors and notifications.
+  - **Other locales** follow their own language's rules, because title style is an English convention.
+  - **Implement it in the ARB files, never in code.** Use an ICU `select` on a `platform` placeholder, e.g. `"addToCart": "{platform, select, apple{Add to Cart} other{Add to cart}}"`. One helper in `core/l10n` derives the placeholder from `Theme.of(context).platform`, so a widget test switches it with `ThemeData(platform: TargetPlatform.iOS)`. Title-casing a string in code breaks translations.
 - **Where the app follows the platform**, use the adaptive constructors: `showAdaptiveDialog` with `AlertDialog.adaptive`, `Switch.adaptive`, `Checkbox.adaptive`, `Slider.adaptive`, `CircularProgressIndicator.adaptive`. They pick their look from `ThemeData.platform`.
 - **The iOS edge swipe goes back on every pushed route** (`gestures.md › Custom gestures`). Keep the default `pageTransitionsTheme`, which uses the Cupertino transition and its back gesture on iOS. A go_router `CustomTransitionPage` or `NoTransitionPage` on a pushed route doesn't get the gesture unless you add one. `PopScope(canPop: false)` blocks it, so use it only to confirm discarding unsaved changes.
 - **Sheets:** one at a time, a drag handle (`showDragHandle: true`), swipe to dismiss, and a Cancel or Close as well as Done (`sheets.md › Best practices`, `sheets.md › Mobile (iOS, iPadOS)`). A swipe over unsaved changes asks for confirmation.
@@ -380,5 +390,5 @@ Dart has no macros, so generation is part of the build. Each generator owns one 
 - `mockito` codegen or `mocktail` where a simple fake would do
 - `--obfuscate` off in release builds, symbol files committed, or a signing password or key in the repo
 - Icon-only buttons without a `tooltip` or semantic label; touch targets under 48 dp / 44 pt; hard-coded colours
-- iOS (each pattern is a lead to open and confirm, not a finding on its own): Material-only dialogs, switches or pickers on iOS with no recorded shared-design choice; mixed button capitalization; `CustomTransitionPage`/`NoTransitionPage` on a pushed route, a global fade `pageTransitionsTheme`, or `PopScope(canPop: false)` with no unsaved-changes reason; `Platform.isIOS` or a device model choosing a layout; `MediaQuery.of(context).size`; `BackdropFilter` inside a list item, card or scroll view
+- iOS (each pattern is a lead to open and confirm, not a finding on its own): Material-only dialogs, switches or pickers on iOS with no recorded shared-design choice; title style on Android or in messages, field labels or errors; sentence case on an English iOS button or menu label; capitalization changed in code rather than in the ARB; `CustomTransitionPage`/`NoTransitionPage` on a pushed route, a global fade `pageTransitionsTheme`, or `PopScope(canPop: false)` with no unsaved-changes reason; `Platform.isIOS` or a device model choosing a layout; `MediaQuery.of(context).size`; `BackdropFilter` inside a list item, card or scroll view
 - A drawn Apple Pay button or mark: the Apple glyph (`U+F8FF`) or "Pay" text in a styled container, an icon-library Apple Pay glyph (`FontAwesomeIcons.applePay`, `SimpleIcons.applepay`), or an `apple_pay`/`applepay` image asset that isn't Apple's unaltered artwork

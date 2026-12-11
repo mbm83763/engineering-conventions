@@ -206,7 +206,7 @@ Target: WCAG 2.2 AA. Contrast rules live with the tokens (`frontend-ui-interacti
 | Area | Convention |
 |---|---|
 | **Search** | The query lives in the URL (like table state, §10), debounced ~300 ms (§25). The no-results state echoes the query and offers "Clear filters" or suggestions. Matching text is highlighted in results |
-| **Labels & buttons** | Sentence case everywhere. Buttons say what they do — "Create order", "Delete 3 orders" — never "Submit", "OK" or "Yes" |
+| **Labels & buttons** | Sentence case everywhere, except a Flutter app's English button, menu, segmented-control and column labels on iOS, which use Apple's title style (`mobile-flutter.md` §11). Buttons say what they do — "Create order", "Delete 3 orders" — never "Submit", "OK" or "Yes" |
 | **Error messages** | Say what happened and how to fix it, in plain language, without blaming the user ("That email is already registered — sign in instead?"). Never raw codes or stack traces (§24) |
 | **Formatting** | Dates, times, numbers and currency go through `Intl` (`Intl.DateTimeFormat`, `Intl.NumberFormat`) in the user's locale — no hand-built format strings |
 | **Terminology** | One term per concept across the app, in the user's domain language (Mental Model, §24) |
@@ -215,7 +215,7 @@ Target: WCAG 2.2 AA. Contrast rules live with the tokens (`frontend-ui-interacti
 **Flags:**
 - Search state that isn't in the URL, or a bare "No results"
 - Generic button labels ("Submit", "OK", "Yes") on actions that have a specific verb
-- Title Case or ALL CAPS labels
+- Title Case or ALL CAPS labels (outside the iOS exception in `mobile-flutter.md` §11)
 - Error messages that only state a code, or blame the user
 - Hand-formatted dates or numbers
 - Two terms used for the same concept
