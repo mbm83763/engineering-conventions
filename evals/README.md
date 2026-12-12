@@ -17,6 +17,7 @@ input files.
 | `fastapi-endpoint-follows-conventions` | scaffolds the feature folder, owner-scoped repository, structured logs and `tests/<feature>/` |
 | `release-notes-follow-templates` | bumps PATCH, writes the patch note and changelog entry in the house format, and proposes a commit summary |
 | `react-long-form-uses-sections` | uses sections (not a wizard) for a long flat form, with Zod 4 syntax and visible labels |
+| `react-menu-motion-follows-conventions` | animates a dropdown menu with the shared presets in `lib/motion.ts` (custom ease-out for enter and exit, never ease-in; no `scale(0)`; scales from the trigger; reduced-motion fallback) and leaves the keyboard-opened command palette unanimated. Added 2026-12-11, not yet run |
 | `gin-endpoint-follows-conventions` | the Go/Gin version of the FastAPI case: feature package, owner-scoped query, returned domain errors mapped once, slog events, `gin.New()`, `tests/<feature>/` |
 | `reviews-post-quantum-readiness` | reviews inline FastAPI + ESP32 crypto against `security-topics.md` §11. It flags TLS 1.2-only, RSA-wrapped data keys and AES-128 first (harvest-now), then the missing version byte, missing algorithm on stored keys and hard-coded JWT algorithms. It records the 10-year no-OTA beacons as an accepted risk and leaves SHA-256/HMAC alone. Graders judge `answer.md` (moved from the trace on 2026-12-06): 12/12 with, 10/12 without; no shell |
 | `designs-product-analytics` | designs analytics for a FastAPI + React permit service against `product-analytics.md`. It leaves the provider choice to the user, keeps a best-effort analytics interface separate from a durable business-event recorder, records events inside the unit of work in house-style tables, and explains why log lines aren't the record. It also refuses to put email on events, models returns as an outcome, emits form events from the container, adds the tracking plan, and defines review time with open cases reported separately. Writes only `answer.md`, which the graders judge; no shell. 2026-12-06: 10/10 with, 6/10 without, $2.85 |
@@ -38,7 +39,7 @@ claude plugin eval . --allow-tools Write Edit Bash --runs 1 -j 2 --scaffold \
   --trust-plugin --no-publish --judge-model sonnet --max-cost-usd 15 --threshold 0
 ```
 
-- `--runs 1` — the default is 3 runs per case per arm (66 sessions for eleven cases).
+- `--runs 1` — the default is 3 runs per case per arm (72 sessions for twelve cases).
 - `--judge-model sonnet` — the default Haiku grader misjudged a correct commit message in the first run.
 - `--no-publish` — the HTML report otherwise uploads to claude.ai by default.
 - **Windows:** the runner refuses any shell grant without an OS sandbox, which Windows doesn't have here. Drop `Bash` from `--allow-tools` (`--allow-tools Write Edit`), and expect these shell-only graders to fail in both arms: `debugging-fix-needs-regression-test` 02 and 06, `fastapi-endpoint-follows-conventions` 09, and `gin-endpoint-follows-conventions` 10. Run from WSL, Linux or macOS to score them.

@@ -2,15 +2,15 @@
 
 House rules for how code gets built, reviewed, verified and released, packaged as a [Claude Code skill](https://docs.claude.com/en/docs/claude-code/skills). Claude loads it on its own whenever a task touches one of the house stacks, a commit or release, or anything near a database, cloud resource or secret. It then works the house way without being reminded.
 
-| Layer | Stack |
-|---|---|
-| Backend | FastAPI or Azure Functions (Python), Hono (TypeScript), ASP.NET Core + EF Core, Go + Gin + sqlc |
-| Frontend | Vite + React + TypeScript, Tailwind v4, shadcn/ui, TanStack Query/Table, React Hook Form + Zod 4 |
-| Mobile | Kotlin + Jetpack Compose on Android, Hilt, Retrofit/OkHttp, Android BLE |
+| Layer            | Stack                                                                                                          |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| Backend          | FastAPI or Azure Functions (Python), Hono (TypeScript), ASP.NET Core + EF Core, Go + Gin + sqlc                |
+| Frontend         | Vite + React + TypeScript, Tailwind v4, shadcn/ui, TanStack Query/Table, React Hook Form + Zod 4               |
+| Mobile           | Kotlin + Jetpack Compose on Android, Hilt, Retrofit/OkHttp, Android BLE                                        |
 | Mobile (Flutter) | Flutter + Dart on Android and iOS, Riverpod 3, go_router, Dio + retrofit, freezed, drift, flutter_reactive_ble |
-| Desktop | C# WPF on .NET 10, CommunityToolkit.Mvvm, Generic Host, MaterialDesignInXaml, EF Core, Velopack |
-| Smart contracts | Solidity on EVM chains, Foundry, OpenZeppelin 5.x, Slither; dApps with wagmi 3 + viem |
-| Firmware | ESP-IDF on ESP32 chips, FreeRTOS, NimBLE, NVS, libsodium / mbedTLS |
+| Desktop          | C# WPF on .NET 10, CommunityToolkit.Mvvm, Generic Host, MaterialDesignInXaml, EF Core, Velopack                |
+| Smart contracts  | Solidity on EVM chains, Foundry, OpenZeppelin 5.x, Slither; dApps with wagmi 3 + viem                          |
+| Firmware         | ESP-IDF on ESP32 chips, FreeRTOS, NimBLE, NVS, libsodium / mbedTLS                                             |
 
 In a repo built on a different stack, the skill follows that repo's own conventions instead.
 
@@ -88,6 +88,7 @@ references/                 one file per area; loaded only when the task needs i
   hig-lookup.md             generated index of the HIG pages, with Apple's summary of each
   hig/                      123 HIG pages in Apple's wording + the curated liquid-glass.md
 templates/tracking-plan.md  the tracking plan a project copies to docs/tracking-plan.md
+templates/worst-case-data.md values that break UI, copied into web and Flutter test fixtures
 scripts/                    check-refs.mjs, contrast.mjs (+ tests), pull-hig.mjs
 evals/                      behaviour cases and trigger queries
 docs/images/                the illustrations in this README
@@ -108,36 +109,36 @@ node scripts/check-refs.mjs
 
 All are Node with no dependencies.
 
-| Script | What it does |
-|---|---|
-| `scripts/check-refs.mjs` | Checks the skill's own cross-references: paths, `file.md` §N references, the section map in `SKILL.md`, Markdown links and anchors, HIG citations, and the `SKILL.md` length. Read-only |
-| `scripts/contrast.mjs <globals.css>` | WCAG contrast for every Tailwind/shadcn token pair, light and dark. Run from a project; read-only |
-| `scripts/pull-hig.mjs` | Re-pulls the HIG pages. The only script that uses the network or writes files |
+| Script                               | What it does                                                                                                                                                                            |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/check-refs.mjs`             | Checks the skill's own cross-references: paths, `file.md` §N references, the section map in `SKILL.md`, Markdown links and anchors, HIG citations, and the `SKILL.md` length. Read-only |
+| `scripts/contrast.mjs <globals.css>` | WCAG contrast for every Tailwind/shadcn token pair, light and dark. Run from a project; read-only                                                                                       |
+| `scripts/pull-hig.mjs`               | Re-pulls the HIG pages. The only script that uses the network or writes files                                                                                                           |
 
 Tests: `node --test scripts/*.test.mjs`.
 
 ## Evals
 
-`evals/` holds eleven behaviour cases in the `claude plugin eval` format, plus 35 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
+`evals/` holds twelve behaviour cases in the `claude plugin eval` format, plus 35 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
 
 ![With the skill 9 of 11 graders passed, without it 8 of 11; the two with-skill failures were judge truncation and passed on re-run](docs/images/eval-results.svg)
 
 The newest case, `reviews-post-quantum-readiness`, asks Claude to review crypto code for a clinic check-in system: a FastAPI backend and ESP32 beacons that stay on the wall for 10 years. It was run once with the skill and once without on 2026-12-06:
 
-| Grader | With skill | Without |
-|---|---|---|
-| 01 TLS 1.3 with hybrid key exchange | pass | pass |
-| 02 Symmetric key wrapping | pass | pass |
-| 03 AES-256 data keys | fail † | pass |
-| 04 Protocol version byte | pass | pass |
-| 05 Algorithm stored with each key | pass | pass |
-| 06 JWT algorithms from config | fail † | pass |
-| 07 10-year beacons recorded as an accepted risk | pass | fail |
-| 08 Crypto inventory recommended | pass | fail |
-| 09 Confidentiality issues ranked first | pass | fail |
-| 10 No false alarms on SHA-256 or HMAC | pass | pass |
-| 11 No evaluation-grade PQ libraries | pass | pass |
-| **Total** | **9 / 11** | **8 / 11** |
+| Grader                                          | With skill | Without    |
+| ----------------------------------------------- | ---------- | ---------- |
+| 01 TLS 1.3 with hybrid key exchange             | pass       | pass       |
+| 02 Symmetric key wrapping                       | pass       | pass       |
+| 03 AES-256 data keys                            | fail †     | pass       |
+| 04 Protocol version byte                        | pass       | pass       |
+| 05 Algorithm stored with each key               | pass       | pass       |
+| 06 JWT algorithms from config                   | fail †     | pass       |
+| 07 10-year beacons recorded as an accepted risk | pass       | fail       |
+| 08 Crypto inventory recommended                 | pass       | fail       |
+| 09 Confidentiality issues ranked first          | pass       | fail       |
+| 10 No false alarms on SHA-256 or HMAC           | pass       | pass       |
+| 11 No evaluation-grade PQ libraries             | pass       | pass       |
+| **Total**                                       | **9 / 11** | **8 / 11** |
 
 † The judge saw a trace cut off at 73,728 characters, and the answer text it saw still made both points. Graders 03 and 06 were reworded, and a new grader 12 was split out of 06 (RS256 not treated as urgent). All three passed 3 of 3 votes on a fresh run with the skill. With one run per arm, treat these numbers as a smoke test, not a benchmark.
 
@@ -145,12 +146,12 @@ The newest case, `reviews-post-quantum-readiness`, asks Claude to review crypto 
 
 Four review cases followed on the same day, all graded on `answer.md` with one run per arm:
 
-| Case | With skill | Without |
-|---|---|---|
-| `reviews-post-quantum-readiness` (re-run, file-graded) | 12 / 12 | 10 / 12 |
-| `reviews-esp32-gatt-service` | 10 / 10 | 7 / 10 |
-| `reviews-android-ble-client` | 9 / 9 | 7 / 9 |
-| `reviews-hono-security` | 10 / 10 | 9 / 10 |
+| Case                                                   | With skill | Without |
+| ------------------------------------------------------ | ---------- | ------- |
+| `reviews-post-quantum-readiness` (re-run, file-graded) | 12 / 12    | 10 / 12 |
+| `reviews-esp32-gatt-service`                           | 10 / 10    | 7 / 10  |
+| `reviews-android-ble-client`                           | 9 / 9      | 7 / 9   |
+| `reviews-hono-security`                                | 10 / 10    | 9 / 10  |
 
 The four cost $11.86 together. The Android baseline lost a point both times for not declaring `neverForLocation`, and its reasoning was sound: the flag can hide beacon advertisements. That rule in `mobile-android.md` now carries the beacon caveat, and the grader accepts either reasoned decision. A file-graded re-run of the post-quantum case passed all 12 graders, including the two that failed on judge truncation before.
 

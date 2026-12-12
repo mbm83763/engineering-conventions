@@ -189,7 +189,7 @@ Target: WCAG 2.2 AA. Contrast rules live with the tokens (`frontend-ui-interacti
 | Code splitting | Each route is lazy-loaded (`React.lazy` + `Suspense` with the route's skeleton as fallback). Heavy, rarely-used dependencies (charts, editors) load with the feature that needs them |
 | Fonts | At most 2 families and only the weights used; `font-display: swap`; preload the body font |
 | Long lists | Non-paginated lists past a few hundred rows use TanStack Virtual. Server-paginated tables (§10) don't need it |
-| Layout stability | Skeletons match the loaded layout (§13); fixed-width pills (§10); nothing is inserted above content the user is reading |
+| Layout stability | Skeletons match the loaded layout (§13); fixed-width pills (§10); nothing is inserted above content the user is reading. Within a component:<br>• **Changing numbers** use `tabular-nums` (§7).<br>• **A button whose label changes** (Save → Saving…, Copy → Copied) keeps the width of its longest label: stack every label in one `inline-grid` cell with the inactive ones `invisible`. A spinner is laid over the hidden label rather than replacing it.<br>• **A border that marks hover, focus or selection** exists in every state, transparent when inactive, or is a `ring`/`outline` instead.<br>• **A late result** (a preview, a validation hint) gets its final-size space at the moment of the click.<br>• **Toasts never enter the page flow** (§14) |
 
 **Flags:**
 - `<img>` with no dimensions or aspect box
@@ -198,6 +198,7 @@ Target: WCAG 2.2 AA. Contrast rules live with the tokens (`frontend-ui-interacti
 - Extra font families or unused weights loaded
 - A long non-paginated list rendered in full
 - Content that jumps when async data, images or banners arrive
+- A button that resizes when its label or a spinner swaps in; a border that appears only on hover, focus or selection
 
 ---
 
@@ -208,7 +209,8 @@ Target: WCAG 2.2 AA. Contrast rules live with the tokens (`frontend-ui-interacti
 | **Search** | The query lives in the URL (like table state, §10), debounced ~300 ms (§25). The no-results state echoes the query and offers "Clear filters" or suggestions. Matching text is highlighted in results |
 | **Labels & buttons** | Sentence case everywhere, except a Flutter app's English button, menu, segmented-control and column labels on iOS, which use Apple's title style (`mobile-flutter.md` §11). Buttons say what they do — "Create order", "Delete 3 orders" — never "Submit", "OK" or "Yes" |
 | **Error messages** | Say what happened and how to fix it, in plain language, without blaming the user ("That email is already registered — sign in instead?"). Never raw codes or stack traces (§24) |
-| **Formatting** | Dates, times, numbers and currency go through `Intl` (`Intl.DateTimeFormat`, `Intl.NumberFormat`) in the user's locale — no hand-built format strings |
+| **Formatting** | Dates, times, numbers and currency go through `Intl` (`Intl.DateTimeFormat`, `Intl.NumberFormat`) in the user's locale — no hand-built format strings. Counts pluralize through `Intl.PluralRules` or the i18n library's plural forms, never `count + ' items'`, which shows "1 items". Relative times use `Intl.RelativeTimeFormat` and switch to an absolute date after 7 days ("12 Mar", not "340 days ago"). "Just now" replaces "0 seconds ago" |
+| **Text from data** | Names, emails, URLs and titles can be any length. Unbreakable strings (emails, URLs, IDs) get `break-words` or `[overflow-wrap:anywhere]`. A truncating child of a flex row needs `min-w-0`. Initials come from whole characters (`Array.from`, or `Intl.Segmenter` for emoji sequences), never `.charAt(0)`. Check components against `templates/worst-case-data.md` (§17) |
 | **Terminology** | One term per concept across the app, in the user's domain language (Mental Model, §24) |
 | **Onboarding** | No forced tours; any tutorial can be skipped and reopened. First-run experience is the empty states themselves, each offering the first action (Paradox of the Active User, §24) |
 
@@ -217,7 +219,8 @@ Target: WCAG 2.2 AA. Contrast rules live with the tokens (`frontend-ui-interacti
 - Generic button labels ("Submit", "OK", "Yes") on actions that have a specific verb
 - Title Case or ALL CAPS labels (outside the iOS exception in `mobile-flutter.md` §11)
 - Error messages that only state a code, or blame the user
-- Hand-formatted dates or numbers
+- Hand-formatted dates or numbers; string-concatenated plurals; relative times with no switch to an absolute date
+- An email, URL or ID that overflows its row; initials taken with `.charAt(0)`
 - Two terms used for the same concept
 - A tutorial or tour that can't be skipped
 

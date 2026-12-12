@@ -42,11 +42,27 @@ full cross-cutting review checklist. For folder structure/data-layer see
 
 Skeletons are mandatory for any data-dependent view — tables, cards, detail panels — matching the real layout's shape, co-located with what they mirror (`OrderRowSkeleton` next to `OrderRow`).
 
-**Flag:** bare spinners, blank space, or skeleton shapes that don't match loaded content (layout jump).
+A skeleton of the wrong size is a layout shift with extra steps:
+- **Prefer the real component in a loading state** (`<OrderRow loading />`), so padding and gaps can't drift. A separate skeleton component uses the same spacing classes.
+- **Size each text bar to the line's full `line-height`**, not to its font size. A 14px bar for 14px/20px text is 6px short on every line.
+- **Include every line the typical item has**, optional ones too (description, tags).
+- **Render as many rows as the page size**, not a fixed three.
+
+**Flag:** bare spinners, blank space, or skeleton shapes that don't match loaded content (layout jump): wrong row count, bars sized to font size, or a missing optional line.
 
 ## 14. Notifications
 
 Sonner only, for all toast notifications. Position: top-right or bottom-right — pick one project-wide and stay consistent.
+
+| Concern | Convention |
+|---|---|
+| Mounting | Exactly one `<Toaster />`, at the app root and outside any dialog or portal container. A second Toaster shows every toast twice. One inside a dialog or a `transform`ed ancestor is clipped or sits behind the overlay |
+| Theme | Pass the app's resolved theme (`theme={resolvedTheme}` from the §12 theme store). Sonner defaults to `light` and otherwise ignores `.dark` |
+| Firing | From the event handler or the mutation's `onSuccess`/`onError` (`frontend-data-layer.md` §3), never from a `useEffect`, which StrictMode double-invokes in development. When a toast may fire twice, pass a stable `id` so the second call updates it |
+| Async work | `toast.promise(promise, { loading, success, error })` for work the user waits on. The promise must always settle, or the loading toast stays forever |
+| Styling | Through the Toaster's `toastOptions.classNames` with the app's tokens, never by editing Sonner's CSS. Toasts are fixed overlays and never take space in the page flow |
+
+**Flags:** more than one `<Toaster />`, or one inside a dialog; a Toaster with no theme wired; `toast()` called inside a `useEffect`; a `toast.promise` whose promise can hang.
 
 ## 15. Destructive Actions & Confirmed Mutations
 
@@ -129,12 +145,14 @@ Mirrors the backend's "every service method needs a unit test" stance, adapted p
 | **Utils/lib** (`cn`, `fetchJson`, `useConfirmedAction`) | Full coverage — these are shared across every feature, bugs here are systemic | |
 | **E2E** | Critical flows only (sign-in, create/edit/delete a record, table filter+paginate) | Playwright, run against a real or mocked backend depending on CI stage |
 | **Accessibility** | Each E2E critical flow's key screens scanned for WCAG 2.2 AA violations; JSX linted for a11y | `@axe-core/playwright` inside the E2E specs (fail on serious/critical), `eslint-plugin-jsx-a11y` in lint — see `frontend-ux.md` §27 |
+| **Worst-case data** | Every component that renders user data (rows, cards, avatars, badges, counts) is tested with the values in `templates/worst-case-data.md`. Copy the values the feature needs into `src/test/fixtures/worst-case.ts`. Assert that text is escaped, plurals and empty states read correctly, and initials don't break on emoji. Check layout by eye on one dev route that renders the worst case | Vitest + React Testing Library for the assertions. Layout is a visual check at tablet and desktop widths, and in dark mode |
 
 **Flags:**
 - A custom hook with fetch/mutation logic and no test
 - Response schema with no invalid-input test case
 - Shared `lib/` utility (used by 3+ features) without coverage
 - Snapshot tests used as a substitute for asserting actual behavior
+- A component rendering user data that was only ever tested with tidy demo values
 
 ## 18. Error Boundaries
 

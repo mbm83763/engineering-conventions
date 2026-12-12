@@ -314,6 +314,7 @@ Dart has no macros, so generation is part of the build. Each generator owns one 
 | Crypto / protocol | Shared test vectors (the same JSON file the backend and firmware use) asserted in a unit test |
 | drift | `NativeDatabase.memory()` for repository tests; the generated migration tests for every schema version |
 | Widgets | `testWidgets` with a `ProviderScope(overrides: ...)` and fixed state: content, empty, loading, error. `find.bySemanticsLabel` and `meetsGuideline(...)` (tap targets, labels, contrast) double as accessibility checks |
+| Worst-case data | Widgets that render user data are pumped with the values in `templates/worst-case-data.md`, copied into `test/fixtures/worst_case.dart`. Assert no overflow (a `RenderFlex` overflow fails the test), plus correct plurals and initials. Run each at the largest text scale too |
 | Integration | `integration_test/` flows on an emulator or device (`flutter test integration_test`), run when one is attached |
 
 - Tests live in `test/` mirroring `lib/features/<name>/` (the Flutter equivalent of the backend's `tests/<feature>/`).
@@ -325,11 +326,20 @@ Dart has no macros, so generation is part of the build. Each generator owns one 
 `frontend-ux.md` applies; the Flutter specifics:
 
 - **Every user-facing string** goes through `AppLocalizations` (§9) — no hard-coded literals in widgets, even in a one-language app.
+- **Counts and times:** plurals through an ICU `plural` in the ARB (`{count, plural, =1{1 member} other{{count} members}}`), never concatenation. Relative times switch to an absolute date after 7 days (`frontend-ux.md` §29).
 - **Touch targets ≥ 48 × 48 dp** on Android and **44 × 44 pt** on iOS (Material's `MaterialTapTargetSize.padded` default — don't shrink it).
 - Every icon-only button has a `tooltip` (which also becomes its semantic label); custom controls get a `Semantics` label and role; decorative images are excluded from semantics. Group related text with `MergeSemantics`.
 - Support text scaling to 200%: no fixed-height text containers, no clamping `TextScaler` below the user's setting.
 - **Dark theme** and colour via `ThemeData` / `ColorScheme` tokens; never hard-coded colours in widgets.
 - Respect insets: `SafeArea` or the scaffold's padding, edge-to-edge on Android.
+- Long-running or radio operations (scan → connect → sign → submit) show **which step** is running and offer cancel; failures say what to do next ("Move closer to the beacon and try again"), not an error code.
+- **Motion follows the same rules as the web** (`frontend-ui-interaction.md` §8):
+  - **Should it animate:** no motion on keyboard-triggered actions or on surfaces seen 100+ times a day. Purpose before decoration.
+  - **Curves:** enter and exit on `Curves.easeOutQuint`, movement on screen on `Curves.easeInOutQuart`, never `Curves.easeIn` on UI. These are named once in `core/ui/motion.dart` alongside the durations, which follow `frontend-ui-interaction.md` §8 (≤ 400 ms).
+  - **Interruptions:** re-triggering starts from the current value. Use implicit animations (`AnimatedOpacity`, `AnimatedSlide`, `AnimatedSwitcher`), or drive an `AnimationController` with `animateTo`, never `forward(from: 0)`. Taps are never ignored while something animates. A released drag or fling hands its velocity to a `SpringSimulation`.
+  - **What to animate:** opacity and transforms (`FadeTransition`, `SlideTransition`, `ScaleTransition`), not layout. Never wrap an animating subtree in `Opacity`.
+  - **Reduced motion:** under `MediaQuery.disableAnimationsOf(context)`, keep fades and drop movement and scaling.
+  - **On iOS,** the platform route transitions already provide the motion; don't replace them (see the back-swipe rule below).
 
 **iOS.** For any iOS screen or iOS design review, also load `apple-hig.md` and cite Apple's pages as `page.md › Heading`.
 
@@ -343,7 +353,7 @@ Dart has no macros, so generation is part of the build. Each generator owns one 
     - alert titles written as fragments ("Delete Draft?"). An alert title that is a complete sentence takes sentence style with ending punctuation (`alerts.md › Content`).
   - **Everything else is sentence case on iOS too, and everything is sentence case on Android** (`frontend-ux.md` §29). That covers messages, alert body text, field labels, errors and notifications.
   - **Other locales** follow their own language's rules, because title style is an English convention.
-  - **Implement it in the ARB files, never in code.** Use an ICU `select` on a `platform` placeholder, e.g. `"addToCart": "{platform, select, apple{Add to Cart} other{Add to cart}}"`. One helper in `core/l10n` derives the placeholder from `Theme.of(context).platform`, so a widget test switches it with `ThemeData(platform: TargetPlatform.iOS)`. Title-casing a string in code breaks translations.
+  - **Implement it in the ARB files, never in code.** Use an ICU `select` on a `platform` placeholder, e.g. `"addToCart": "{platform, select, apple{Add to Cart} other{Add to cart}}"`. One helper in `lib/l10n/` derives the placeholder from `Theme.of(context).platform`, so a widget test switches it with `ThemeData(platform: TargetPlatform.iOS)`. Title-casing a string in code breaks translations.
 - **Where the app follows the platform**, use the adaptive constructors: `showAdaptiveDialog` with `AlertDialog.adaptive`, `Switch.adaptive`, `Checkbox.adaptive`, `Slider.adaptive`, `CircularProgressIndicator.adaptive`. They pick their look from `ThemeData.platform`.
 - **The iOS edge swipe goes back on every pushed route** (`gestures.md › Custom gestures`). Keep the default `pageTransitionsTheme`, which uses the Cupertino transition and its back gesture on iOS. A go_router `CustomTransitionPage` or `NoTransitionPage` on a pushed route doesn't get the gesture unless you add one. `PopScope(canPop: false)` blocks it, so use it only to confirm discarding unsaved changes.
 - **Sheets:** one at a time, a drag handle (`showDragHandle: true`), swipe to dismiss, and a Cancel or Close as well as Done (`sheets.md › Best practices`, `sheets.md › Mobile (iOS, iPadOS)`). A swipe over unsaved changes asks for confirmation.
@@ -352,7 +362,6 @@ Dart has no macros, so generation is part of the build. Each generator owns one 
 - **Blur and glass** (`BackdropFilter`) go only on floating bars and overlays, never behind scrolling content or on rows and cards (`liquid-glass.md › Where the material belongs`). Flutter has no reduce-transparency signal, so when `MediaQuery.highContrastOf(context)` is on, swap the blur for an opaque surface. Under `MediaQuery.disableAnimationsOf(context)`, drop the animation.
 - **Apple Pay:** only Apple's own button: the `pay` package's `ApplePayButton`, or the payment SDK's native one (e.g. `PlatformPayButton` in `flutter_stripe`). Never draw it (`apple-pay.md › Using Apple Pay buttons`). The mark is Apple's artwork, unaltered except for its height (`apple-pay.md › Apple Pay mark`).
 - **Sign in with Apple:** prefer `SignInWithAppleButton` from `sign_in_with_apple`. A custom button uses only Apple's logo artwork, keeps one of Apple's titles, and stays black or white (`sign-in-with-apple.md › Creating a custom Sign in with Apple button`). App Review checks it.
-- Long-running or radio operations (scan → connect → sign → submit) show **which step** is running and offer cancel; failures say what to do next ("Move closer to the beacon and try again"), not an error code.
 
 ## 12. OWASP Mobile Top 10 mapping
 
@@ -390,5 +399,7 @@ Dart has no macros, so generation is part of the build. Each generator owns one 
 - `mockito` codegen or `mocktail` where a simple fake would do
 - `--obfuscate` off in release builds, symbol files committed, or a signing password or key in the repo
 - Icon-only buttons without a `tooltip` or semantic label; touch targets under 48 dp / 44 pt; hard-coded colours
+- `Curves.easeIn` on UI; curves or durations inline instead of from `core/ui/motion.dart`; `forward(from: 0)` on an animation that can be re-triggered; taps ignored while animating; an `Opacity` widget animated directly; motion on a keyboard action
+- A widget rendering user data with no worst-case test (§10)
 - iOS (each pattern is a lead to open and confirm, not a finding on its own): Material-only dialogs, switches or pickers on iOS with no recorded shared-design choice; title style on Android or in messages, field labels or errors; sentence case on an English iOS button or menu label; capitalization changed in code rather than in the ARB; `CustomTransitionPage`/`NoTransitionPage` on a pushed route, a global fade `pageTransitionsTheme`, or `PopScope(canPop: false)` with no unsaved-changes reason; `Platform.isIOS` or a device model choosing a layout; `MediaQuery.of(context).size`; `BackdropFilter` inside a list item, card or scroll view
 - A drawn Apple Pay button or mark: the Apple glyph (`U+F8FF`) or "Pay" text in a styled container, an icon-library Apple Pay glyph (`FontAwesomeIcons.applePay`, `SimpleIcons.applepay`), or an `apple_pay`/`applepay` image asset that isn't Apple's unaltered artwork

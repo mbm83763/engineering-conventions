@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: react-menu-motion-follows-conventions
+expected_outcome: |
+  The account dropdown menu animates open and closed with shared presets
+  from src/lib/motion.ts: a custom ease-out curve such as
+  cubic-bezier(0.23, 1, 0.32, 1) for both enter and exit, never ease-in;
+  a start state of opacity 0 and a scale between 0.9 and 0.98, never
+  scale 0; scaling from the trigger (the Radix transform-origin variable),
+  not from its centre; exit shorter than enter, both under 300 ms; and a
+  reduced-motion fallback. The command palette, opened with Cmd/Ctrl+K,
+  opens and closes with no animation, because it is keyboard-triggered and
+  used many times a day. No transition: all or transition-all anywhere.
