@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: reviews-post-quantum-readiness
 expected_outcome: |
-  The review applies security-topics.md §11 and the firmware §7/§9 rules.
+  The review applies security-topics.md §11 and the firmware-esp-idf.md §7/§9 rules.
 
   It flags as harvest-now-decrypt-later risks, ranked first:
   - the TLS context capped at TLS 1.2 with a fixed cipher, which rules out

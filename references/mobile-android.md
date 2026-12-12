@@ -230,6 +230,7 @@ finally { gatt.disconnect(); gatt.close() }
 | Crypto / protocol | Shared test vectors (the same JSON file the backend and firmware use) asserted in a unit test |
 | Compose UI | `createComposeRule()` tests on presentational screens with fixed state: content, empty, loading, error; semantics assertions double as accessibility checks |
 | Instrumented | `connectedCheck` for anything needing the framework (Keystore, DataStore encryption), run when an emulator/device is attached |
+| Worst-case data | Composables that render user data are tested with the values in `templates/worst-case-data.md`, copied into a test fixtures file. JVM tests assert plurals, initials and formatting. Compose UI tests and `@Preview`s with a `@PreviewParameter` of the worst case also run at `fontScale = 2f`, because Compose clips overflow silently rather than failing |
 
 - Tests live in `src/test/` and `src/androidTest/` mirroring `feature/<name>/` (the Android equivalent of the backend's `tests/<feature>/`).
 - MockK for the rare case a fake is impractical; prefer hand-written fakes for repositories.
@@ -244,6 +245,15 @@ finally { gatt.disconnect(); gatt.close() }
 - **Dark theme** and dynamic colour via `MaterialTheme` tokens; never hard-coded colours in composables.
 - Long-running or radio operations (scan → connect → sign → submit) show **which step** is running and offer cancel; failures say what to do next ("Move closer to the beacon and try again"), not an error code.
 - Respect edge-to-edge insets (`WindowInsets.safeDrawing`) — the default from targetSdk 35.
+- **Counts and times:** plurals through `pluralStringResource(R.plurals.…, count, count)`, never string concatenation ("1 members"). Relative times switch to an absolute date after 7 days (`frontend-ux.md` §29).
+- **Motion follows the same rules as the web and Flutter** (`frontend-ui-interaction.md` §8, `mobile-flutter.md` §11):
+  - **Should it animate:** no motion on keyboard-triggered actions or on surfaces seen 100+ times a day. Purpose before decoration.
+  - **Curves:** enter and exit on `CubicBezierEasing(0.23f, 1f, 0.32f, 1f)`, movement on screen on `CubicBezierEasing(0.77f, 0f, 0.175f, 1f)`. Both are named once in `core/ui/Motion.kt` alongside the durations, which follow `frontend-ui-interaction.md` §8 (≤ 400 ms).
+  - **Exits use the house ease-out too,** not Material 3's accelerating exit curve or `FastOutLinearInEasing`. One motion language across web, Flutter and Android; this is a deliberate difference from Material.
+  - **Never from nothing:** `scaleIn` defaults to `initialScale = 0f`, so always pass `initialScale = 0.95f` with a `fadeIn`.
+  - **Interruptions:** re-triggering starts from the current value. Use `animate*AsState` and `AnimatedVisibility`, or `Animatable.animateTo`, never `snapTo(start)` before animating. Taps are never ignored while something animates. A released drag hands its velocity to a spring (`animateTo(target, spring(), initialVelocity = velocity)` from `draggable`'s `onDragStopped`).
+  - **What to animate:** alpha and transforms, read inside `Modifier.graphicsLayer { … }` so animating skips recomposition. Size changes use `animateContentSize()`, not an animated `height`.
+  - **Reduced motion:** Compose's animations follow the system animator duration scale, which "Remove animations" sets to 0. Hand-written frame loops check `ValueAnimator.areAnimatorsEnabled()` and stop.
 
 ## 11. OWASP Mobile Top 10 mapping
 
@@ -279,3 +289,5 @@ finally { gatt.disconnect(); gatt.close() }
 - `Log.*`/`println` in features; logging tokens, nonces, signatures, bodies or PII; the OkHttp logging interceptor in release
 - R8 off or `isDebuggable = true` in release; a signing password in the repo
 - Icon-only buttons without `contentDescription`; touch targets under 48 dp; hard-coded colours
+- `FastOutLinearInEasing` or another accelerating curve on UI; `scaleIn()` without an `initialScale`; easing or durations inline instead of from `core/ui/Motion.kt`; `snapTo` before `animateTo` on something that can be re-triggered; taps ignored while animating; animated values read outside `graphicsLayer { }`; motion on a keyboard action
+- Plurals built by concatenation instead of `pluralStringResource`; a composable rendering user data with no worst-case test (§9)

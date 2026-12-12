@@ -45,7 +45,7 @@ resources. It flags and recommends; a human runs the release.
 - **OIDC over stored credentials.** Authenticate to Azure (and any cloud) with workload-identity federation / OIDC, not a long-lived service-principal secret or access key held in CI. There is then no standing credential in the pipeline to steal.
 - **Pin the OIDC trust narrowly.** The federated-credential subject must match the specific repo **and** ref/environment (`repo:org/app:ref:refs/heads/main`, `repo:org/app:environment:prod`), never `repo:org/*` or `ref:*`. A loose subject lets any branch — or a fork — assume the role.
 - **No credential echoing.** `env` / `printenv` / reading `/proc/self/environ`, or base64/hex/reversing a secret before printing, all defeat log masking. Masking is a backstop, not the control.
-- **Scan build logs and artifacts** for leaked secrets (`gitleaks`, `detect-secrets`) as a pipeline step. Topics §8 runs `gitleaks` at commit time; this covers what the build itself emits into logs and output.
+- **Scan build logs and artifacts** for leaked secrets (`gitleaks`, `detect-secrets`) as a pipeline step. `security-topics.md` §8 runs `gitleaks` at commit time; this covers what the build itself emits into logs and output.
 - **Ephemeral runners.** Prefer runners destroyed after the job. A persistent self-hosted runner that keeps `.azure`, `.docker/config.json`, or a kubeconfig between jobs lets one build read another's credentials.
 - **Sign or checksum caches** on shared runners. A poisoned dependency cache (`node_modules`, package cache) is code execution in the next job that restores it.
 
@@ -102,7 +102,7 @@ so the classic front-end/back-end desync families (CL.TE, TE.CL, header
 obfuscation, HTTP/2→1.1 downgrade) are handled at Azure's edge, not here.
 The house footprint is small and mostly already covered:
 
-- **`Cache-Control: no-store` on authenticated/dynamic responses** (already in topics §4), plus `Connection: close` on auth/session responses, so a poisoned response can't be served to the next request on a reused connection (client-side desync / cache poisoning).
+- **`Cache-Control: no-store` on authenticated/dynamic responses** (already in `security-topics.md` §4), plus `Connection: close` on auth/session responses, so a poisoned response can't be served to the next request on a reused connection (client-side desync / cache poisoning).
 - **An inbound header/read timeout at the app server** — Kestrel `RequestHeadersTimeout`, uvicorn/gunicorn timeouts, Node `server.headersTimeout` — so a slow or partial request can't desync or tie up a worker. Complements the *outbound* timeouts in A10.
 - **Only if a container bundles its own reverse proxy** (e.g. nginx → gunicorn/uvicorn inside the image) is a front/back pair yours to defend: reject requests carrying both `Content-Length` and `Transfer-Encoding` (or multiple differing `Content-Length`), and strip hop-by-hop headers (`Transfer-Encoding`, `Connection`, `Upgrade`) before forwarding. Most App Service containers run the app server directly and don't need this.
 

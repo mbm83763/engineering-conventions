@@ -40,6 +40,7 @@ these areas — don't wait to be reminded.
      - Any Kotlin/Compose screen, ViewModel, API client, token storage, BLE scan/GATT code, or Android build config → `references/mobile-android.md` (plus `frontend-ux.md` for UX laws and accessibility, which apply to screens too)
    - **Mobile (Flutter)**
      - Any Dart/Flutter widget, Riverpod provider or controller, go_router route, Dio/retrofit client, token storage, BLE code, drift database, pigeon channel, code generation, or flavor/build config → `references/mobile-flutter.md` (plus `frontend-ux.md` for UX laws and accessibility). For anything under the app's `android/` folder (manifest, `network_security_config.xml`, exported components, Gradle, signing) → also `references/mobile-android.md`
+     - An iOS or macOS screen, or a design review against Apple's guidelines → also `references/apple-hig.md`, which routes to Apple's HIG pages in `references/hig/`
    - **Desktop (WPF)**
      - Any WPF window, view, ViewModel, command, navigation or dialog, Generic Host setup, typed `HttpClient`, token storage, EF Core context (local SQLite or a shared database), logging, Velopack packaging or update, or `.csproj`/`app.manifest` change in a WPF app → `references/desktop-wpf.md` (plus `frontend-ux.md` for UX laws and accessibility). When the app queries a shared database directly → also `references/backend-database.md`
    - **Smart contracts (Solidity)**
@@ -65,7 +66,21 @@ these areas — don't wait to be reminded.
        - Smart contract and dApp security (access control, reentrancy, oracles, signatures, upgrades, deploy keys, approvals, indexing and wallet login) → `references/contracts-solidity.md` §3–9, §11 (OWASP Smart Contract Top 10)
        - Firmware security (key storage, flash encryption, Secure Boot, GATT input, OTA) and device protocols → `references/firmware-esp-idf.md` §5–7, §9, §11 (OWASP IoT Top 10)
 3. If a task spans layers (e.g. "add an order endpoint and the page for it", or "change the check-in protocol on the beacon, app and API"), load the file for every layer it touches.
-4. **Reviewing existing code** — any review, not only one labelled "security": load `references/security-owasp.md` **in addition to** the layer file(s), plus the security detail file(s) it routes to. Use each file's **Flags** lists as checklists, then the consolidated checklist in `security-owasp.md` §3. Tag security findings with their OWASP ID (e.g. `A01 / API1`).
+4. **Reviewing existing code** — any review, not only one labelled "security": load `references/security-owasp.md` **in addition to** the layer file(s), plus the security detail file(s) it routes to. Use each file's **Flags** lists as checklists, then the consolidated checklist in `security-owasp.md` §3. Tag security findings with their OWASP ID (e.g. `A01 / API1`). Write the findings as in [Review output](#review-output).
+
+### Review output
+
+Every review (code, security, design) reports findings the same way:
+
+- **What / Why / Fix.** **What**: the problem at `path:line`, with the measured number when there is one. **Why**: the house rule it breaks (`file.md` §N, or the file's Flags line), its OWASP ID for security, or `page.md › Heading` for Apple's guidelines. With no rule behind it, write "judgment". **Fix**: the concrete change, in the stack's own API names.
+- **Severity on every finding, worst first.** Security findings use the scale in `security-owasp.md` §4. Everything else:
+  - **Critical:** data loss, a broken build or release, or an Environment Restrictions breach.
+  - **High:** a wrong result, a missing regression test on a fix, or a layering or contract break.
+  - **Medium:** convention drift.
+  - **Low:** polish.
+- **A search hit is a lead, not a finding.** Open the file and confirm what it does before reporting it. Mark anything inferred without running the code as unverified.
+- **Numbers, not adjectives.** "4.1:1 against 4.5:1", not "low contrast". "N+1: 51 queries for 50 rows", not "slow". If it can't be measured here, say what measuring it would take.
+- **Short when clean.** No Critical or High findings → a one-line summary, the few findings there are, and what works, named specifically so it survives the next change.
 
 ### Section numbers
 
@@ -162,7 +177,7 @@ the docs check and the version bump.
    | TypeScript (Hono) | `tsc --noEmit`, `vitest run`, `eslint` |
    | C# (.NET) | `dotnet build` (warnings read, not skipped), `dotnet test`, `dotnet format --verify-no-changes` |
    | Go (Gin) | `gofmt -l .` (must print nothing), `go vet ./...`, `golangci-lint run`, `go test -race ./...` |
-   | Frontend | `tsc --noEmit`, `vitest run`, `eslint`, `vite build`; Playwright for a change to a critical flow |
+   | Frontend | `tsc --noEmit`, `vitest run`, `eslint`, `vite build`; Playwright for a change to a critical flow; `node <this skill>/scripts/contrast.mjs src/globals.css` when colour tokens change (`frontend-ui-interaction.md` §7) |
    | Android (Kotlin) | `./gradlew check assembleDebug` (lint, detekt/ktlint, unit tests); `connectedCheck` for instrumented/Compose UI tests when an emulator or device is attached |
    | Flutter (Dart) | `dart format --output=none --set-exit-if-changed .`, `flutter analyze --fatal-infos`, `flutter test`; `flutter test integration_test` when an emulator or device is attached; `flutter build apk --debug` when the Android host changed. iOS builds need macOS — on Windows, report them as unverified with the exact command |
    | WPF (.NET desktop) | `dotnet build -warnaserror` (warnings read, not skipped), `dotnet test`, `dotnet format --verify-no-changes`; the FlaUI suite (`tests/<App>.UiTests`) when an interactive desktop session is available. Visual layout, installer and update behaviour need a human — report them as unverified with the exact steps |
