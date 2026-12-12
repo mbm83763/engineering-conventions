@@ -7,7 +7,7 @@ Headings for platforms are relabeled `Mobile (iOS, iPadOS)` and `Desktop (macOS)
 for tvOS, visionOS and watchOS is omitted.
 
 The pages are Apple's text, not this skill's. The routing tables below are adapted from
-dickwu/apple-design-skill under the MIT License. See `NOTICE.md`.
+dickwu/apple-design-skill under the MIT License.
 
 ## When to use the pages
 
@@ -84,5 +84,4 @@ touches `liquid-glass.md`, and refuses to prune more than a tenth of the pages w
 1. `node scripts/check-refs.mjs` must pass. A citation in this skill whose heading Apple
    renamed fails here.
 2. Review the diff and spot-check a changed page.
-3. If pages were added or removed, update the tables above and the page count in `README.md`
-   and `NOTICE.md`.
+3. If pages were added or removed, update the tables above and the page count in `README.md`.

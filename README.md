@@ -91,12 +91,11 @@ templates/tracking-plan.md  the tracking plan a project copies to docs/tracking-
 scripts/                    check-refs.mjs, contrast.mjs (+ tests), pull-hig.mjs
 evals/                      behaviour cases and trigger queries
 docs/images/                the illustrations in this README
-NOTICE.md                   where the HIG pages and the borrowed MIT files come from
 ```
 
 ## Apple's Human Interface Guidelines
 
-Flutter apps ship to iOS, so the skill carries Apple's HIG: 123 pages in Apple's own wording, as pulled by [dickwu/apple-design-skill](https://github.com/dickwu/apple-design-skill). `references/apple-hig.md` says when to use them and which pages to load for what is on screen. Reviews cite them as `page.md › Heading`. **The pages are Apple's text, not covered by this repository's terms**; see [NOTICE.md](NOTICE.md).
+Flutter apps ship to iOS, so the skill carries Apple's HIG: 123 pages in Apple's own wording. `references/apple-hig.md` says when to use them and which pages to load for what is on screen. Reviews cite them as `page.md › Heading`.
 
 To refresh them from developer.apple.com (about 170 requests, Node 18+):
 
