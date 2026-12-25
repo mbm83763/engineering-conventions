@@ -161,6 +161,11 @@ It sends generated input, including writes, so it runs only against a local app 
   ```ts
   export const orderSchema = z.object({ /* … */ }) satisfies z.ZodType<components['schemas']['Order']>;
   ```
+- **Its form schemas** are generated from the same spec, because types can't carry limits: `maxLength: 80` becomes plain `string`, so `tsc` passes a form that says `.max(100)` and users get a `422`.
+  - Generate the Zod input schemas into `src/lib/api/generated/`, committed and drift-checked like the types.
+  - Use Hey API (`@hey-api/openapi-ts` with the `zod` plugin) or Orval (`client: 'zod'`), version pinned exactly. Both emit Zod 4 and keep length, range and format limits. Take only the Zod output; requests still go through the app's own API layer.
+  - Neither turns `additionalProperties: false` into `z.strictObject`, so the backend is what rejects unknown fields (`security-web-api.md` API3).
+  - Forms build on them as in `frontend-data-layer.md` §4.
 - **A consumer outside the repo** (another team's service, a partner) gets consumer-driven contracts with Pact: the consumer's tests write pact files, and the provider's CI verifies them. A Pact Broker is a shared service, so the user sets it up. The agent never publishes to one.
 - **Webhooks** (API item 14) are part of the contract: their payloads go in the spec's `webhooks` section and follow the same breaking-change rule.
 
@@ -301,6 +306,7 @@ approved baseline image.
 - A breaking change inside `v1` that passed review, or `oasdiff` missing from PR CI
 - Schemathesis or any generated-input tool pointed at a non-local environment
 - Frontend response types written by hand when a committed spec exists, or a Zod response schema not pinned to the spec's type
+- A form's Zod input schema written by hand when a committed spec exists
 - A parser, importer, cursor, ID encoder or money calculation with example tests only
 - A property-test failure fixed without the failing input kept as an explicit example
 - A property test that filters away most generated input instead of generating the valid range
