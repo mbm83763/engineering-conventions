@@ -58,7 +58,7 @@ these areas — don't wait to be reminded.
      - Security in any layer (auth, access control, input/output, crypto, secrets in code, webhooks, uploads, dependencies, LLM prompts/tools/agents, or any security review) → start at `references/security-owasp.md`, which routes to:
        - Endpoints, queries, auth, adapters, webhooks → `references/security-web-api.md`
        - Prompts, model calls, tools, sub-agents, memory, retrieval → `references/security-llm-agentic.md`
-       - Passwords, sessions, uploads, headers/CSP, rate limits, errors, security logging, secrets in code, React/Vite security, untrusted XML/document/CSV parsing (XXE, formula injection), post-quantum readiness and crypto-agility (TLS 1.3 hybrid key exchange, key wrapping, algorithm ids, crypto inventory) → `references/security-topics.md`
+       - Passwords, sessions, uploads, headers/CSP, rate limits, errors, security logging, secrets in code, React/Vite security, untrusted XML/document/CSV parsing (XXE, formula injection), post-quantum readiness and crypto-agility (TLS 1.3 hybrid key exchange, key wrapping, algorithm ids, crypto inventory), honeypots and decoy credentials (optional) → `references/security-topics.md`
        - CI/CD pipelines, pipeline secrets, container images, Azure App Service config, edge/request smuggling → `references/security-cicd-and-deploy.md`
        - Threat model before building, ASVS depth, security tests, scanners → `references/security-threat-model-and-tests.md`
        - Android app security (token storage, network config, exported components, BLE) → `references/mobile-android.md` §4–6, §11 (OWASP Mobile Top 10)
