@@ -86,11 +86,10 @@ references/                 one file per area; loaded only when the task needs i
   product-analytics.md      analytics entry point: workflow, contracts, where the pieces live, privacy
   analytics-*.md            business events and outbox, process mining, providers, infrastructure
   apple-hig.md              when and how to use Apple's HIG pages, and which to load per screen
-  hig-lookup.md             generated index of the HIG pages, with Apple's summary of each
-  hig/                      123 HIG pages in Apple's wording + the curated liquid-glass.md
+  hig/                      123 HIG pages in Apple's wording
 templates/tracking-plan.md  the tracking plan a project copies to docs/tracking-plan.md
 templates/worst-case-data.md values that break UI, copied into web and Flutter test fixtures
-scripts/                    check-refs.mjs, contrast.mjs (+ tests), pull-hig.mjs
+scripts/                    check-refs.mjs, contrast.mjs (+ tests)
 evals/                      behaviour cases and trigger queries
 docs/images/                the illustrations in this README
 pentest-kali/               authorized-pentest skill (cyber branch only — see below)
@@ -116,12 +115,7 @@ it issues is still bound by the Environment Restrictions in `global/CLAUDE.md`.
 
 Flutter apps ship to iOS, so the skill carries Apple's HIG: 123 pages in Apple's own wording. `references/apple-hig.md` says when to use them and which pages to load for what is on screen. Reviews cite them as `page.md › Heading`.
 
-To refresh them from developer.apple.com (about 170 requests, Node 18+):
-
-```sh
-node scripts/pull-hig.mjs
-node scripts/check-refs.mjs
-```
+The pages are a copy from 2026-10-28. Each one links to its source page on developer.apple.com.
 
 ## Scripts
 
@@ -131,7 +125,6 @@ All are Node with no dependencies.
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `scripts/check-refs.mjs`             | Checks the skill's own cross-references: paths, `file.md` §N references, the section map in `SKILL.md`, Markdown links and anchors, HIG citations, and the `SKILL.md` length. Read-only |
 | `scripts/contrast.mjs <globals.css>` | WCAG contrast for every Tailwind/shadcn token pair, light and dark. Run from a project; read-only                                                                                       |
-| `scripts/pull-hig.mjs`               | Re-pulls the HIG pages. The only script that uses the network or writes files                                                                                                           |
 
 Tests: `node --test scripts/*.test.mjs`.
 

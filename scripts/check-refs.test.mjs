@@ -31,9 +31,8 @@ function fixture(files = {}) {
     'references/frontend-ui-interaction.md': '# FE UI\n## 2. Styling\n',
     'references/frontend-app-shell-and-quality.md': '# FE shell\n## 3. Shell\n',
     'references/frontend-ux.md': '# FE UX\n## 4. Decisions\n',
-    'references/apple-hig.md': '# HIG\nSee `hig-lookup.md` and `buttons.md › Style`.\n',
-    'references/hig-lookup.md': '# Lookup\n| [Buttons](hig/buttons.md) | `buttons.md` |\n',
-    'references/hig/buttons.md': '# Buttons\n## Style\nSee [Style](#style) and [Lookup](../hig-lookup.md).\n',
+    'references/apple-hig.md': '# HIG\nSee `buttons.md › Style`.\n',
+    'references/hig/buttons.md': '# Buttons\n## Style\nSee [Style](#style).\n',
   };
   for (const [rel, text] of Object.entries({ ...base, ...files })) {
     if (text === null) continue;
@@ -117,13 +116,8 @@ test('a dead anchor fails', () => {
 });
 
 test('a HIG citation to a missing heading fails', () => {
-  const { failures } = run({ 'references/apple-hig.md': '# HIG\nSee `hig-lookup.md` and `buttons.md › Colour`.\n' });
+  const { failures } = run({ 'references/apple-hig.md': '# HIG\nSee `buttons.md › Colour`.\n' });
   assert.ok(failures.some((f) => f.includes('no heading "Colour" in buttons.md')), failures.join('\n'));
-});
-
-test('a HIG page missing from the lookup fails', () => {
-  const { failures } = run({ 'references/hig/sheets.md': '# Sheets\n' });
-  assert.ok(failures.some((f) => f.includes('references/hig/sheets.md: not listed')), failures.join('\n'));
 });
 
 test('a reference file named nowhere fails', () => {

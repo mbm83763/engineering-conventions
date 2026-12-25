@@ -1,10 +1,10 @@
 # Apple HIG: iOS and macOS design
 
 How to use Apple's Human Interface Guidelines, kept in `references/hig/` as one page per
-HIG topic in Apple's own wording. `references/hig-lookup.md` lists every page with Apple's
-one-line summary and the date Apple last changed it, plus the pages left out and why.
-Headings for platforms are relabeled `Mobile (iOS, iPadOS)` and `Desktop (macOS)`. Guidance only
-for tvOS, visionOS and watchOS is omitted.
+HIG topic in Apple's own wording. Each page opens with its source link and a one-line summary,
+and most give the date Apple last changed them. Headings for platforms are relabeled
+`Mobile (iOS, iPadOS)` and `Desktop (macOS)`. Guidance only for tvOS, visionOS and watchOS is
+omitted.
 
 The pages are Apple's text, not this skill's. The routing tables below are adapted from
 dickwu/apple-design-skill under the MIT License.
@@ -24,8 +24,8 @@ dickwu/apple-design-skill under the MIT License.
 1. **Read the page before you cite it.** Don't review from memory. Each page's header gives
    the date Apple last changed it, and Apple revises the guidelines several times a year.
 2. **Load 8 to 12 pages per review**, never the whole folder: the always-load set, then 3 to 6
-   pages for what is on screen. When a page name is ambiguous, check its summary in
-   `hig-lookup.md`.
+   pages for what is on screen. When a page name is ambiguous, check the summary at the top of
+   the page.
 3. **Cite as `page.md › Heading`**, e.g. `sheets.md › Best practices`. `scripts/check-refs.mjs`
    checks that the page and heading exist. Quote under 15 words and paraphrase the rest. Never
    paste passages into an answer.
@@ -55,7 +55,7 @@ dickwu/apple-design-skill under the MIT License.
 | Forms, text entry, pickers | `entering-data.md`, `text-fields.md`, `pickers.md`, `toggles.md`, `virtual-keyboards.md` |
 | Lists, tables, collections, cards | `lists-and-tables.md`, `collections.md`, `labels.md`, `scroll-views.md` |
 | Search | `searching.md`, `search-fields.md` |
-| Glass, blur, translucent bars | `liquid-glass.md` (curated), `materials.md` |
+| Glass, blur, translucent bars | `materials.md` |
 | Dark appearance | `dark-mode.md` |
 | Icons, symbols, app icon | `icons.md`, `sf-symbols.md`, `app-icons.md` |
 | Motion, transitions, haptics | `motion.md`, `playing-haptics.md` |
@@ -70,18 +70,9 @@ dickwu/apple-design-skill under the MIT License.
 | AI features | `generative-ai.md`, `machine-learning.md` |
 | Brand expression | `branding.md`, `design-principles.md` |
 
-`liquid-glass.md` is a hand-written guide, not Apple's text. It ends with a translation for
-Flutter (`liquid-glass.md › Flutter`). It mentions a `code-audit.md` that this skill doesn't
-carry. The Flutter code patterns live in the `mobile-flutter.md` Flags instead.
+The Flutter code patterns for glass and blur live in the `mobile-flutter.md` Flags.
 
-## Refreshing the pages
+## Page dates
 
-`node scripts/pull-hig.mjs` re-pulls every page from developer.apple.com: about 170 requests,
-Node 18 or newer, no dependencies. It rewrites `references/hig/` and `hig-lookup.md`, never
-touches `liquid-glass.md`, and refuses to prune more than a tenth of the pages without
-`--force-prune`. Run it only when asked. Then:
-
-1. `node scripts/check-refs.mjs` must pass. A citation in this skill whose heading Apple
-   renamed fails here.
-2. Review the diff and spot-check a changed page.
-3. If pages were added or removed, update the tables above and the page count in `README.md`.
+The pages are a copy from 2026-10-28, and the skill has no script to refresh them. When a
+finding depends on something Apple may have changed since, open the page's source link and check.
