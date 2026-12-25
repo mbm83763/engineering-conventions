@@ -265,11 +265,23 @@ builder.Services.AddRateLimiter(o =>
 app.MapPost("/api/v1/auth/login", Login).RequireRateLimiting("login");
 ```
 
+### Repeated validation failures (optional)
+
+For APIs whose clients are built from the contract (`testing.md` §4), so a `422` is rare. It adds to the limits above and never replaces them: a `422` was already rejected, and most attacks send valid input.
+
+- **Log first.** Record each `422` as `input.validation.failed` (§7) and alert on a jump, especially after a deploy. Add the limit only when the logs show single clients sending many.
+- **Never act on one `422`.** An old tab, an old app version or a mismatch you shipped all cause them. Start at 20 in 10 minutes from one client, then `429` with `Retry-After` for 15 minutes. The block expires by itself.
+- **Same keys and shared store as above.** If the store is down, let the request through and log a WARNING, as in §12.
+- **Count after the response.** A limiter that decides before the handler runs can't see the status, so a small middleware in the limiter's place reads it on the way out.
+- **Many clients at once is your bug.** When more than 5 clients reach the limit within 10 minutes, stop blocking and alert.
+- **Detect-only first**, behind a setting. Keep it off in local and CI runs, where Schemathesis sends invalid input on purpose (`testing.md` §4).
+
 **Flags:**
 - Credential or OTP endpoints with no limit, or an IP-only limit
 - Rate limiting keyed on a client-supplied header with no trusted-proxy check
 - In-memory limiter in a multi-instance deployment
 - An OTP code that survives unlimited verify attempts
+- A client blocked after a single `422`, or permanently
 
 ---
 
@@ -324,9 +336,9 @@ Adapted from the OWASP Logging Vocabulary cheat sheet. Use these event names so 
 | `authz.denied` | WARN | Scope or ownership check failed |
 | `session.created` / `session.revoked` | INFO | Login / logout / forced revoke |
 | `privilege.changed` | WARN | Role/scope granted or removed |
-| `input.validation.failed` | INFO | Only on sensitive endpoints, to avoid noise |
+| `input.validation.failed` | INFO | On sensitive endpoints; on every endpoint when `422`s are rare (§5). Route and field names only, never the values |
 | `webhook.rejected` | WARN | Signature, timestamp, or replay failure |
-| `ratelimit.exceeded` | WARN | Any 429 |
+| `ratelimit.exceeded` | WARN | Any 429, with the limit that tripped as `reason`. A detect-only limit logs it too, with `outcome=detected` |
 | `honeypot.path.hit` / `honeypot.client.blocked` | INFO / WARN | Decoy path requested / repeat hits led to a temporary block (§12) |
 | `honeypot.decoy.used` | CRITICAL | A decoy key, account or record was used (§12) |
 | `upload.rejected` | INFO | Type/size/scan failure |
