@@ -119,6 +119,7 @@ the Environment Restrictions apply even to test databases.
 | Insufficient scope returns 403 | Function-level authz | API5 |
 | Unknown/privileged fields rejected on write | No mass assignment | API3 |
 | Over-max `limit` rejected or clamped | Bounded consumption | API4 |
+| If repeated `422`s are limited: one doesn't block, the next request after the threshold gets `429`, the block expires | Temporary block only | API4 |
 | Injection payloads treated as data | Parameterization | A05 |
 | XXE / entity payload inert; XML parser hardened | No external entity / expansion | A05 / A08 |
 | CSV/XLSX export neutralizes leading `= + - @` | No formula injection | A05 |

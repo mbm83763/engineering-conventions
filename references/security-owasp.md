@@ -95,6 +95,7 @@ Quick pass for any review. Each line names its source.
 
 **Logging**
 - [ ] Security events use the shared vocabulary with request ID (A09, `security-topics.md` §7)
+- [ ] If the project limits repeated `422`s: never after a single one, blocks expire, and blocking stops when many clients trip at once (`security-topics.md` §5)
 - [ ] If the project uses honeypots: path blocks are temporary, decoy credentials grant nothing and alert a person, no decoy values in the repo (A09, `security-topics.md` §12)
 - [ ] No secrets or unmasked personal data in logs, prompts, or traces (A09 / LLM02)
 

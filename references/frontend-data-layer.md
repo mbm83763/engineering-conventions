@@ -167,6 +167,8 @@ export const queryClient = new QueryClient({
 |---|---|
 | Version | **Zod 4** (`import { z } from 'zod'`) with `@hookform/resolvers` v5+. String formats are top-level (`z.uuid()`, `z.email()`, `z.url()`, `z.iso.datetime()`), unknown-key rejection is `z.strictObject({...})`, and custom messages use the `error` param — the Zod 3 forms (`z.string().uuid()`, `.strict()`, `message:`) are deprecated |
 | Schema location | `schemas/`, one file per resource — separate input schemas from response schemas, never reused across the two |
+| Input limits | Lengths, ranges and formats come from the Zod schema generated from the backend's committed spec (`testing.md` §4), never typed by hand. The `schemas/` file imports it and adds only what the spec can't say: messages, trimming, cross-field rules. No committed spec → write the limits by hand and say so in a comment |
+| Trimming | Trim **before** the generated checks: `z.string().trim().pipe(Generated.shape.name)`. A `.trim()` added at the end runs after them, so `"   "` passes `.min(1)` |
 | Types | Always `z.infer<typeof Schema>` — no hand-written interfaces |
 | Form setup | `useForm<FormValues>({ resolver: zodResolver(schema) })` always present |
 | Business rules | Cross-field/domain validation lives in `.refine`/`.superRefine`, not imperative checks in `onSubmit` |
@@ -176,13 +178,14 @@ export const queryClient = new QueryClient({
 | Sections vs wizard unclear | **Ask the user** before building — it changes the component structure, so it's not worth guessing |
 
 ```ts
-export const CreateOrderSchema = z.object({
-  customerId: z.uuid(),
-  quantity: z.number().int().positive(),
-}).refine(data => data.quantity <= 100, {
-  error: 'Quantity exceeds max order size',
-  path: ['quantity'],
-});
+import { zCreateOrderBody } from '@/lib/api/generated/zod.gen'; // from the spec: types, lengths, ranges, formats
+
+export const CreateOrderSchema = zCreateOrderBody
+  .extend({ customerName: z.string().trim().pipe(zCreateOrderBody.shape.customerName) })
+  .refine(data => !data.isGift || data.giftMessage, {
+    error: 'Add a message for the gift',
+    path: ['giftMessage'],
+  });
 export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;
 ```
 
@@ -190,6 +193,8 @@ export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;
 - Hand-written `interface FormValues` instead of `z.infer`
 - Validation logic inline in `onSubmit` instead of in the schema
 - Response schema imported into a form's `zodResolver`
+- A length, range or format typed by hand in a form schema when the committed spec has it
+- `.trim()` added after a generated schema's checks
 - Submit button enabled regardless of dirty state, or gated only on `isSubmitting`
 - A long form with neither sections nor steps
 - A wizard for a form that fits on one page in sections (adds clicks and hides context), or a single page for a form whose later steps depend on earlier answers
