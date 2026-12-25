@@ -38,6 +38,7 @@ consolidated review checklist. The detail lives in four sibling files.
 | React/Vite pages: rendering untrusted content, URLs/redirects, token storage, CSRF, env vars, build output | `security-topics.md` §9 |
 | Product analytics: vendor keys, what leaves the system, session replay, identify/reset | `product-analytics.md` §8 |
 | Post-quantum readiness, TLS versions/groups, key wrapping, crypto-agility (algorithm ids, algorithms stored with keys), the crypto inventory | `security-topics.md` §11 |
+| Honeypots: decoy paths, temporary IP blocks, decoy keys/accounts/records (optional) | `security-topics.md` §12 |
 | Parsing untrusted XML/documents/CSV (incl. XXE, SVG/DOCX/XLSX, entity-expansion DoS, spreadsheet formula injection) | `security-topics.md` §10 |
 | CI/CD pipelines, pipeline secrets, container images, Azure App Service config, edge/proxy & request smuggling | `security-cicd-and-deploy.md` |
 | Planning a feature, picking ASVS depth, writing security tests, running scanners | `security-threat-model-and-tests.md` |
@@ -94,6 +95,7 @@ Quick pass for any review. Each line names its source.
 
 **Logging**
 - [ ] Security events use the shared vocabulary with request ID (A09, `security-topics.md` §7)
+- [ ] If the project uses honeypots: path blocks are temporary, decoy credentials grant nothing and alert a person, no decoy values in the repo (A09, `security-topics.md` §12)
 - [ ] No secrets or unmasked personal data in logs, prompts, or traces (A09 / LLM02)
 
 **LLM & agents** (`security-llm-agentic.md`)
