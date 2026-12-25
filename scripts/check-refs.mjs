@@ -11,7 +11,6 @@
  *   the containing file (the four frontend files share one sequence, §1–29).
  * - The "Section numbers" map in SKILL.md matches the headings, and lists every numbered file.
  * - Every top-level reference file and template is named in SKILL.md or in a file SKILL.md names.
- * - Every page in references/hig/ is listed in references/hig-lookup.md.
  * - `page.md › Heading` citations name a real HIG page and heading.
  * - Relative Markdown links and #anchors resolve (GitHub's heading slugs).
  * - "API item N" is within the numbered API design conventions in backend-architecture.md.
@@ -25,7 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const FRONTEND_GROUP = ['frontend-data-layer.md', 'frontend-ui-interaction.md', 'frontend-app-shell-and-quality.md', 'frontend-ux.md'];
-const OWN_FILE_PREFIXES = /^(backend|frontend|mobile|desktop|contracts|firmware|security|analytics|product|debugging|tooling|git-and|apple-hig|hig-lookup)/;
+const OWN_FILE_PREFIXES = /^(backend|frontend|mobile|desktop|contracts|firmware|security|analytics|product|debugging|tooling|git-and|apple-hig)/;
 const SKILL_LINES_WARN = 450;
 const SKILL_LINES_MAX = 500;
 
@@ -113,13 +112,13 @@ export function checkSkill(root) {
   const ownFiles = [
     path.join(root, 'SKILL.md'),
     path.join(root, 'README.md'),
-    ...topRefs.filter((n) => n !== 'hig-lookup.md').map((n) => path.join(refDir, n)),
+    ...topRefs.map((n) => path.join(refDir, n)),
     ...templates.filter((f) => f.endsWith('.md')),
     ...walk(path.join(root, 'evals'), (f) => /\.(md|ya?ml)$/.test(f) && !rel(f).startsWith('evals/results/') && !rel(f).includes('/files/')),
     ...walk(path.join(root, 'docs'), (f) => f.endsWith('.md')),
     ...walk(path.join(root, 'global'), (f) => f.endsWith('.md')),
   ].filter((f) => existsSync(f));
-  const generatedFiles = [...higPages.map((n) => path.join(higDir, n)), path.join(refDir, 'hig-lookup.md')].filter((f) => existsSync(f));
+  const higFiles = higPages.map((n) => path.join(higDir, n));
 
   /** Where a bare reference-file name lives: references/ or templates/. */
   const resolveRefFile = (name) => {
@@ -221,7 +220,7 @@ export function checkSkill(root) {
 
   // --- Markdown links and anchors -----------------------------------------------
   const LINK_RE = /!?\[(?:[^\]\[]|\[[^\]]*\])*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
-  for (const file of [...ownFiles, ...generatedFiles]) {
+  for (const file of [...ownFiles, ...higFiles]) {
     stripFences(read(file)).forEach((line, i) => {
       const noCode = line.replace(/`[^`]*`/g, (s) => ' '.repeat(s.length));
       for (const m of noCode.matchAll(LINK_RE)) {
@@ -298,12 +297,6 @@ export function checkSkill(root) {
     const viaRef = firstLevel.some((n) => named(textOf(path.join(refDir, n)), name));
     if (!viaRef) failures.push(`${name}: not named in SKILL.md or in a reference file SKILL.md names`);
   }
-
-  // --- HIG pages listed in the lookup -------------------------------------------
-  const lookup = textOf(path.join(refDir, 'hig-lookup.md'));
-  if (higPages.length && lookup !== null) {
-    for (const name of higPages) if (!lookup.includes('`' + name + '`')) failures.push(`references/hig/${name}: not listed in references/hig-lookup.md`);
-  } else if (higPages.length) failures.push('references/hig/ exists but references/hig-lookup.md is missing');
 
   // --- API items --------------------------------------------------------------------
   const arch = textOf(path.join(refDir, 'backend-architecture.md'));
