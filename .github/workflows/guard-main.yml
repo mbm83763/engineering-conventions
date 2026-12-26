@@ -1,0 +1,25 @@
+name: Guard main
+
+# Refuses any pull request that would merge the `cyber` branch into `main`.
+# The cyber branch carries the offensive pentest-kali skill and must never
+# reach main. This job is a required status check on main (see branch
+# protection), so a cyber -> main PR cannot be merged. Every other source
+# branch skips the failing step and the check passes.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  block-cyber-merge:
+    name: block-cyber-merge
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse cyber -> main
+        if: github.head_ref == 'cyber' || startsWith(github.head_ref, 'cyber/')
+        run: |
+          echo "::error::The 'cyber' branch must never be merged into main."
+          exit 1

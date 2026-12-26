@@ -27,9 +27,9 @@ formats say what those look like when it does.
 |---|---|
 | `feat/` | New behaviour (a MINOR, or MAJOR if breaking) |
 | `fix/` | A bug fix (PATCH) |
-| `chore/` | Dependencies, tooling, config with no behaviour change |
-| `docs/` | Documentation only |
-| `refactor/` | Internal restructuring, no behaviour change |
+| `chore/` | Dependencies, tooling, config with no behaviour change (PATCH) |
+| `docs/` | Documentation only (no version, no release) |
+| `refactor/` | Internal restructuring, no behaviour change (PATCH) |
 
 Examples: `feat/v1-responses-api`, `fix/sqlserver-is-in-use`. Never commit
 straight to `main`.
@@ -45,7 +45,7 @@ can't see from the diff. Wrapped at 72 columns.>
 
 - **Summary:** imperative ("Add", "Fix", "Record"), sentence case, no trailing period, at most ~72 characters. It describes the **effect**, not the files touched: "Fix the framework-in-use query on SQL Server", not "Update repository.py".
 - **`(vX.Y.Z)`:** on the commit that **completes a release** — the one that bumps the version, adds the patch note and the changelog entry. Work-in-progress commits on a branch leave it off.
-- **One release per commit on `main`.** Squash-merge a branch into one commit with the release summary, so `git log --oneline main` reads as the release history.
+- **One release per commit on `main`.** Squash-merge a branch into one commit with the release summary, so `git log --oneline main` reads as the release history. The one exception is a docs-only change: it merges with no version, patch note or changelog entry, and its summary leaves off `(vX.Y.Z)`.
 - **Body:** optional. When present, it explains *why* — the root cause for a fix, the constraint behind a design choice. No change lists that duplicate the diff or the patch note.
 - **Never in a commit message:** secrets, tokens, connection strings, customer data (Environment Restrictions in `~/.claude/CLAUDE.md`).
 - **Trailers** (`Co-authored-by:` and the like) go after a blank line at the end, if the environment requires them.
@@ -61,7 +61,7 @@ Record judge token usage again by upgrading pydantic-ai (v0.3.2)
 
 ## 3. Pull requests
 
-**Title:** the release commit's summary, with the version: `Fix the framework-in-use query on SQL Server (v0.3.1)`.
+**Title:** the release commit's summary, with the version: `Fix the framework-in-use query on SQL Server (v0.3.1)`. A docs-only PR has no version. On an open PR the number is only proposed (see [Versions while PRs are open](#versions-while-prs-are-open)).
 
 **Description template:**
 
@@ -76,7 +76,9 @@ The problem or request behind it. For a fix: the root cause (debugging.md §1).
 - The few changes a reviewer should know about — not a file list.
 
 ## Version
-vX.Y.Z — PATCH | MINOR | MAJOR, because <reason>. Patch note: `docs/patch-notes/X.Y.Z.md`.
+vX.Y.Z — PATCH | MINOR | MAJOR, because <reason>. Patch note: `docs/patch-notes/X.Y.Z.md`,
+or "added with the bump, before merging" while other PRs are due to merge first.
+Docs-only: "No version: docs only".
 
 ## Upgrade steps
 Config changes, SQL to apply, deploy order — or "None".
@@ -95,6 +97,18 @@ Which docs were updated, or "No doc impact: <reason>".
 
 Sections with nothing to say stay with their "None" / "No … needed" line,
 so a reviewer can see they were considered.
+
+### Versions while PRs are open
+
+A version on an open PR is **proposed**. It becomes final when the PR merges,
+and `main` keeps its current version until then. **Merge order** decides the
+number, not the order the branches were created or pushed.
+
+- **One PR open:** bump at any time before merging.
+- **Several PRs open:** number them in the order they're expected to merge, in the title and description only. From `0.1.0`, three feature PRs are `v0.2.0`, `v0.3.0` and `v0.4.0`. Leave the version file, patch note and changelog alone while a PR waits, so the PRs don't conflict over them.
+- **Next to merge:** merge the latest `main` into the branch, take the next number after the one on `main`, and add the bump, patch note and changelog entry as the last commit. Then re-run `check` and squash-merge.
+- **Another PR takes the number:** renumber the title and description, plus anything already bumped: the version file and manifests, the patch note's filename and heading, the changelog heading and link, and `(vX.Y.Z)` in the commit summary. A smaller bump may change nothing: after a fix merges as `0.1.1`, the next feature is still `0.2.0`.
+- **The bump is always in the PR when it merges** (docs-only excepted). Never merge first and bump `main` in a second commit.
 
 ## 4. Patch notes
 
@@ -183,6 +197,8 @@ One repository holding several deployables (e.g. `backend/`, `web/`,
 - A summary that names files instead of the effect, isn't imperative, or ends with a period
 - A release commit without `(vX.Y.Z)`, or a version that doesn't match the version source of truth, the patch note and the changelog
 - A WIP commit carrying a version tag
+- A PR merged without its bump (docs-only excepted), or with a number `main` has already used
+- Several open PRs that have each already bumped the version file
 - Secrets or customer data in a commit message, PR, or patch note
 - A PR description missing Verification, Security, or Docs, or with an empty section instead of "None"/"No … needed: <reason>"
 - A release after `0.1.0` with no patch note, or a patch note with no changelog entry
