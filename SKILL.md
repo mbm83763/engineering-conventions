@@ -148,10 +148,11 @@ Follow **Semantic Versioning** (MAJOR.MINOR.PATCH) always.
 - Create a patch note at `docs/patch-notes/<version>.md` describing what changed and why — not just a diff. Template: `references/git-and-release.md` §4.
 - Append a short summary of that patch note to `CHANGELOG.md`, newest first, linking the patch note. Format: `references/git-and-release.md` §5.
 - Bump the version per SEMVER:
-  - **PATCH** (`0.1.x`) — bug fixes, no API/behavior changes
+  - **PATCH** (`0.1.x`) — bug fixes, chores and refactors, no API/behavior changes
   - **MINOR** (`0.x.0`) — new backwards-compatible features
   - **MAJOR** (`x.0.0`) — breaking changes
-- Never skip the changelog update once the project has passed `0.1.0`.
+- Never skip the changelog update once the project has passed `0.1.0`. The one exception is a docs-only change, which gets no version, patch note or changelog entry.
+- A version on an open PR is only proposed; merge order decides the final number. With several PRs open, bump the files only when a PR is next to merge: `references/git-and-release.md` §3.
 
 **Version source of truth — check before writing any patch note:**
 - Look for a `SEMVER` or `VERSION` file at the project root (also check for `SEMVER.md`/`VERSION.txt` variants).
