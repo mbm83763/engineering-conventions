@@ -46,7 +46,7 @@ Field names are **snake_case in every stack**, so one query works across Python,
 | `duration_ms` | Timed events | Requests, outbound calls, slow queries |
 | `status` | `http.request.completed`, outbound calls | HTTP or provider status |
 | `error_type` | Failures | Exception class name; the stack trace goes in the logger's own exception field |
-| `actor`, `resource`, `resource_id`, `outcome`, `reason` | Security and business events | Pseudonymous `actor`, per `security-topics.md` §7 |
+| `actor`, `resource`, `resource_id`, `outcome`, `reason` | Security and business events; `reason` also on a 4xx/5xx `http.request.completed` | Pseudonymous `actor`, per `security-topics.md` §7 |
 
 ## 3. Levels
 
@@ -54,26 +54,26 @@ Field names are **snake_case in every stack**, so one query works across Python,
 |---|---|---|
 | **DEBUG** | Local diagnostics only; off when deployed | SQL statements, cache hits/misses, guard-by-guard decisions |
 | **INFO** | Normal, meaningful events — one per state change, not per step | `app.started`, `http.request.completed`, `audit.result.saved`, `authn.login.success` |
-| **WARNING** | Expected but notable; the system handled it | 4xx security events (`authz.denied`, `ratelimit.exceeded`), retries, fallback to a degraded path, outbound call over its latency threshold |
+| **WARNING** | Expected but notable; the system handled it | `http.request.completed` for a 4xx, 4xx security events (`authz.denied`, `ratelimit.exceeded`), retries, fallback to a degraded path, outbound call over its latency threshold |
 | **ERROR** | An operation failed and someone should look | 5xx responses, `error.unhandled`, final failure after retries |
 | **CRITICAL** | The service can't do its job, or a breach indicator | DB unreachable at startup, `authn.token.reuse` |
 
-A client's bad input (400/404/422) is not an ERROR — it's INFO at most, or a WARNING security event per `security-topics.md` §7.
+A client's bad input (400/404/422) is never an ERROR. The one request log line for it is a WARNING (`http.request.completed`, §4), so it reaches an export that keeps WARNING and up (§5); any other line about it is INFO at most, or a WARNING security event per `security-topics.md` §7. A 5xx is an ERROR.
 
 ## 4. What each layer logs
 
 | Layer | Logs | Never |
 |---|---|---|
 | **Startup** (`app/core/logging.*` + entry point) | One `app.started` (INFO) with `service`, `env`, `version` and a non-secret config summary | The whole settings object, unless secrets are masked types (`SecretStr`) |
-| **Request-context middleware** (`middleware/request-context.*`, **first** in the gateway chain) | Accept `X-Request-ID` if it matches `^[A-Za-z0-9._-]{1,64}$`, otherwise generate one. Bind it to the log context and echo it back in the `X-Request-ID` response header. On the way out, one `http.request.completed` (INFO) with `method`, `route` (the template, e.g. `/orders/{id}`), `status`, `duration_ms` | Headers, bodies, query strings |
+| **Request-context middleware** (`middleware/request-context.*`, first in the gateway chain after CORS) | Accept `X-Request-ID` if it matches `^[A-Za-z0-9._-]{1,64}$`, otherwise generate one. Bind it to the log context and echo it back in the `X-Request-ID` response header. On the way out, one `http.request.completed` with `method`, `route` (the full template, e.g. `/api/v1/orders/{id}`), `status`, `duration_ms`: INFO, WARNING for a 4xx and ERROR for a 5xx, which also carry `reason` (the envelope's `error.code`, or for a 422 the field paths and error types) | Headers, bodies, query strings, submitted values |
 | **`manager`** (guards) | Guard rejections with a reason — security vocabulary where one applies (`authz.denied`), INFO otherwise | A log line for every guard that passed |
 | **`service`** | Business state changes, one event each (`order.payment.captured`), with ids and outcome. A log line isn't the durable business-event record; when the project tracks business events, see `product-analytics.md` §7 | Step-by-step narration ("starting", "calling repo") |
 | **`adapters/`** | Every outbound call: `<provider>.call.completed` / `.failed` with `operation`, `status`, `duration_ms`, `attempt`. Each retry is a WARNING. LLM calls add `model`, `input_tokens`, `output_tokens`, `finish_reason` | Prompt or completion content (unless masked, DEBUG, local only — `security-llm-agentic.md`), API keys, full upstream error bodies |
 | **`repository`** | Nothing at INFO. ORM SQL logging is DEBUG and local only | Parameter values (EF `EnableSensitiveDataLogging`, SQLAlchemy `echo`, Drizzle `logger`) outside local dev |
-| **`error-mapper`** | The only place exceptions are logged: 5xx as ERROR with the stack (`error.unhandled` for unmapped ones); 4xx not logged as errors | The exception message on the wire (`security-topics.md` §6) |
+| **`error-mapper`** | The only place exceptions are logged: 5xx as ERROR with the stack (`error.unhandled` for unmapped ones; in FastAPI those are caught in the request-context middleware, §5); 4xx not logged as errors | The exception message on the wire (`security-topics.md` §6) |
 | **`events/` subscribers, `commands/`** | Start, completion and failure of each job/command with its id and `duration_ms`; the final failure after retries is an ERROR | The job's payload |
 
-Gateway order becomes: **request context** → auth → rate limit → idempotency → ETag → route (see `backend-architecture.md` item 13).
+Gateway order becomes: CORS → **request context** → auth → rate limit → idempotency → ETag → route (see `backend-architecture.md` item 13). CORS is outside request context so the replies request context writes itself (a 413, an unmapped 500) still carry CORS headers; a browser can't read a response without them.
 
 ---
 
@@ -84,6 +84,7 @@ Stdlib `logging` + `python-json-logger` for JSON output. Feature modules use `lo
 ```python
 # app/core/logging.py
 import contextvars
+import json
 import logging
 import logging.config
 
@@ -105,6 +106,25 @@ class ContextFilter(logging.Filter):
 # ScrubFilter: copy the class from security-topics.md §7 into this module, so the
 # setup and the scrubbing it relies on live in one file.
 
+# Attributes every LogRecord has, plus the ones ContextFilter adds.
+_STANDARD_ATTRS = frozenset(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {
+    "message", "asctime", "request_id", "service", "env", "version", "taskName",
+}
+
+
+class FieldsFormatter(logging.Formatter):
+    """The stdlib formatter drops `extra=` fields; this appends them as key=value. Strings are
+    JSON-quoted, so a newline in a value can't start a forged log line."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        line = super().format(record)
+        fields = {k: v for k, v in vars(record).items() if k not in _STANDARD_ATTRS and not k.startswith("_")}
+        rendered = " ".join(f"{k}={json.dumps(v, default=str) if isinstance(v, str) else v}" for k, v in fields.items())
+        if not rendered:
+            return line
+        head, sep, stack = line.partition("\n")  # fields stay on the first line, before a traceback
+        return f"{head} {rendered}{sep}{stack}"
+
 
 def configure_logging(*, level: str, log_format: str, service: str, env: str, version: str) -> None:
     logging.config.dictConfig({
@@ -120,7 +140,7 @@ def configure_logging(*, level: str, log_format: str, service: str, env: str, ve
                 "fmt": "%(asctime)s %(levelname)s %(name)s %(message)s",
                 "rename_fields": {"asctime": "ts", "levelname": "level", "name": "logger", "message": "event"},
             },
-            "pretty": {"format": "%(asctime)s %(levelname)-8s %(request_id)s %(name)s %(message)s"},
+            "pretty": {"()": FieldsFormatter, "fmt": "%(asctime)s %(levelname)-8s %(request_id)s %(name)s %(message)s"},
         },
         # Filters go on the handler, not a logger: logger filters don't run for
         # records propagated up from child loggers.
@@ -135,39 +155,105 @@ def configure_logging(*, level: str, log_format: str, service: str, env: str, ve
 ```
 
 ```python
-# app/core/http/middleware/request_context.py (FastAPI)
-import logging, re, time, uuid
-from fastapi import Request
+# app/core/http/middleware/request_context.py (FastAPI). Pure ASGI, not @app.middleware("http"):
+# it reads the error body for `reason`, and streamed responses pass through untouched.
+import functools, json, logging, re, time, uuid
+from fastapi.routing import iter_route_contexts
+from starlette.datastructures import MutableHeaders
+from starlette.responses import JSONResponse
+from starlette.routing import compile_path
 from app.core.logging import request_id_var
 
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 logger = logging.getLogger(__name__)
 
-async def request_context(request: Request, call_next):
-    incoming = request.headers.get("x-request-id", "")
-    request_id = incoming if REQUEST_ID_PATTERN.fullmatch(incoming) else uuid.uuid4().hex
-    token = request_id_var.set(request_id)
-    request.state.request_id = request_id
-    start, status = time.perf_counter(), 500
-    try:
-        response = await call_next(request)
-        status = response.status_code
-        response.headers["X-Request-ID"] = request_id
-        return response
-    finally:
-        route = request.scope.get("route")
-        logger.info("http.request.completed", extra={
-            "method": request.method,
-            "route": getattr(route, "path", "unmatched"),
-            "status": status,
-            "duration_ms": round((time.perf_counter() - start) * 1000, 1),
-        })
-        request_id_var.reset(token)
 
-# app/gateway.py: register it LAST — Starlette runs the last-registered middleware
-# first (outermost), so it wraps auth, rate limiting and everything else:
-#   app.add_middleware(AuthMiddleware)          # ... the rest of the chain
-#   app.middleware("http")(request_context)     # last = runs first
+@functools.cache
+def _templates(app) -> dict[int, list[tuple[re.Pattern[str], str]]]:
+    by_route: dict[int, list[tuple[re.Pattern[str], str]]] = {}
+    for ctx in iter_route_contexts(app.routes):
+        if ctx.path:
+            by_route.setdefault(id(ctx.original_route), []).append((compile_path(ctx.path)[0], ctx.path))
+    return by_route
+
+
+def route_template(scope) -> str:
+    """The full template, e.g. /api/v1/orders/{order_id}. scope["route"].path is only the part
+    inside its own APIRouter(prefix=...): include_router(prefix=...) and outer routers are lost."""
+    route = scope.get("route")
+    if route is None:
+        return "unmatched"
+    for regex, template in _templates(scope["app"]).get(id(route), ()):  # a router included twice has two
+        if regex.match(scope["path"]):
+            return template
+    return route.path
+
+
+def _reason(raw: bytes) -> str | None:
+    """Why a 4xx/5xx happened: the envelope's error.code (API item 6), else FastAPI's `detail`.
+    A 422 gives field paths and error types only, never the submitted values."""
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(body, dict):
+        return None
+    error = body.get("error")
+    detail = error.get("code") if isinstance(error, dict) else body.get("detail")
+    if isinstance(detail, list):
+        detail = "; ".join(f"{'.'.join(map(str, e.get('loc', ())))}: {e.get('type')}" for e in detail if isinstance(e, dict))
+    return detail[:300] if isinstance(detail, str) and detail else None
+
+
+class RequestContextMiddleware:
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        incoming = next((v.decode("latin-1") for k, v in scope["headers"] if k == b"x-request-id"), "")
+        request_id = incoming if REQUEST_ID_PATTERN.fullmatch(incoming) else uuid.uuid4().hex
+        token = request_id_var.set(request_id)
+        scope.setdefault("state", {})["request_id"] = request_id
+        start, status, started, error_body = time.perf_counter(), 500, False, bytearray()
+
+        async def send_wrapper(message) -> None:
+            nonlocal status, started
+            if message["type"] == "http.response.start":
+                status, started = message["status"], True
+                MutableHeaders(scope=message)["X-Request-ID"] = request_id
+            elif message["type"] == "http.response.body" and status >= 400:
+                error_body.extend(message.get("body", b"")[: 4096 - len(error_body)])
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except Exception:
+            # Starlette runs an Exception handler outside every middleware, so its 500 would miss CORS
+            # and X-Request-ID: unmapped errors are logged and answered here instead.
+            logger.exception("error.unhandled", extra={"route": route_template(scope)})
+            if not started:
+                body = {"error": {"code": "internal", "message": "Something went wrong.", "request_id": request_id}}
+                await JSONResponse(body, status_code=500)(scope, receive, send_wrapper)
+        finally:
+            fields = {
+                "method": scope["method"],
+                "route": route_template(scope),
+                "status": status,
+                "duration_ms": round((time.perf_counter() - start) * 1000, 1),
+            }
+            if status >= 400:
+                fields["reason"] = _reason(bytes(error_body))
+            level = logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
+            logger.log(level, "http.request.completed", extra=fields)
+            request_id_var.reset(token)
+
+# app/gateway.py: Starlette runs the last-registered middleware first (outermost). CORS is
+# registered after it, so request context's own 413 and 500 replies still carry CORS headers:
+#   app.add_middleware(AuthMiddleware)              # ... the rest of the chain
+#   app.add_middleware(RequestContextMiddleware)
+#   app.add_middleware(CORSMiddleware, ...)         # last = outermost (backend-architecture.md item 18)
 # See backend-architecture.md → Stack-specific notes → Middleware order.
 ```
 
@@ -178,12 +264,56 @@ logger.warning("judge.call.retry", extra={"attempt": attempt, "status": exc.stat
 ```
 
 - **Don't:** `logger.info(f"saved {cid}")`, or `logger.info("saved %s", cid)` for event data — the value ends up in the message, not a field.
-- `logger.exception(...)` appears only in the error mapper.
+- `logger.exception(...)` appears only in the error mapper, and for unmapped errors in the request-context middleware above.
 - **Python on Azure Functions:**
   - The worker already attaches a handler to the root logger that forwards to the host, so `configure_logging` must **not** add a `StreamHandler` there (lines would duplicate). Instead, attach `ContextFilter` and `ScrubFilter` to the existing root handlers.
   - Set levels in `host.json` → `logging.logLevel`.
-  - The default pipeline forwards only the message and level, so `extra` fields don't reach Application Insights as custom dimensions. Use `azure-monitor-opentelemetry` (`configure_azure_monitor()`) to keep them.
+  - The default pipeline forwards only the message and level, so `extra` fields don't reach Application Insights as custom dimensions. Use `azure-monitor-opentelemetry` (`configure_azure_monitor()`) to keep them, set up as in **Application Insights** below: logs only, instrumentations off, filters on its handler.
   - Use the caller's correlation header, or `context.trace_context`, as `request_id`.
+- **Application Insights** (FastAPI on App Service; the same setup for Functions), in `app/core/telemetry.py`, called after `configure_logging`. Tested with `InMemoryLogRecordExporter` (§9).
+  - **Logs only, every instrumentation off.** Automatic request and dependency tracing records full URLs: emails in paths, filters in query strings. `http.request.completed` already records the route template.
+  - **Set `OTEL_TRACES_EXPORTER=none` and `OTEL_METRICS_EXPORTER=none`.** `azure-monitor-opentelemetry` 1.8.x overwrites the `disable_tracing`/`disable_metrics` arguments with what these say.
+  - **Export WARNING and up**, so every 4xx and 5xx (§3) reaches it and INFO stays on stdout.
+  - **`ContextFilter` and `ScrubFilter` go on the OTel `LoggingHandler` itself**, since filters on the console handler don't run for it. Drop records from loggers starting with `azure.` or `opentelemetry.`, or the exporter's own warnings loop.
+
+```python
+# app/core/telemetry.py
+EXPORT_LEVEL = logging.WARNING
+# Every library the distro can instrument; a test checks this still covers its list after an upgrade.
+INSTRUMENTATIONS = ("azure_sdk", "django", "fastapi", "flask", "httpx", "httpx2", "psycopg2", "requests", "urllib", "urllib3")
+
+
+class DropTelemetryLoggers(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not record.name.startswith(("azure.", "opentelemetry."))  # exporter warnings would loop
+
+
+def setup_telemetry(*, connection_string: str, service: str, env: str, version: str) -> bool:
+    if not connection_string:
+        return False
+    from azure.monitor.opentelemetry import configure_azure_monitor  # heavy: import only when exporting
+    from opentelemetry.instrumentation.logging.handler import LoggingHandler
+    from opentelemetry.sdk.resources import Resource
+
+    os.environ["OTEL_TRACES_EXPORTER"] = "none"  # what actually turns spans and metrics off (1.8.x)
+    os.environ["OTEL_METRICS_EXPORTER"] = "none"
+    configure_azure_monitor(
+        connection_string=connection_string,
+        resource=Resource.create({"service.name": service, "service.version": version, "deployment.environment": env}),
+        disable_tracing=True,
+        disable_metrics=True,
+        enable_live_metrics=False,
+        enable_performance_counters=False,
+        instrumentation_options={name: {"enabled": False} for name in INSTRUMENTATIONS},
+    )
+    handlers = [h for h in logging.getLogger().handlers if isinstance(h, LoggingHandler)]
+    for handler in handlers:
+        handler.setLevel(EXPORT_LEVEL)
+        handler.addFilter(DropTelemetryLoggers())
+        handler.addFilter(ContextFilter(service, env, version))
+        handler.addFilter(ScrubFilter())
+    return bool(handlers)
+```
 
 ## 6. TypeScript (Hono)
 
@@ -234,8 +364,10 @@ export const requestContext = (): MiddlewareHandler => async (c, next) => {
   });
 };
 
-// app/gateway.ts — first in the chain
+// app/gateway.ts — first in the chain after cors(): a reply written before cors() runs has no CORS headers
+import { cors } from 'hono/cors';
 import { requestId } from 'hono/request-id';
+app.use('*', cors(corsOptions));                                   // backend-architecture.md item 18
 app.use('*', requestId({ limitLength: 64 }), requestContext());  // requestId echoes X-Request-Id
 ```
 
@@ -316,7 +448,9 @@ public sealed partial class RequestContextMiddleware(RequestDelegate next, ILogg
     }
 }
 
-// app.UseMiddleware<RequestContextMiddleware>();  — before UseExceptionHandler, auth, rate limiting
+// app.UseMiddleware<RequestContextMiddleware>();  — before UseExceptionHandler, auth, rate limiting.
+// UseCors stays where the ASP.NET Core docs put it (after UseRouting, before UseAuthentication); it adds its
+// headers in Response.OnStarting, so this middleware, which writes no reply of its own, needn't sit inside it.
 ```
 
 ```csharp
@@ -393,7 +527,7 @@ func FromContext(ctx context.Context) *slog.Logger {
 ```
 
 ```go
-// internal/core/http/middleware/request_context.go — first in the gateway chain
+// internal/core/http/middleware/request_context.go — first in the gateway chain after cors.New(...)
 var validRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 func RequestContext(root *slog.Logger) gin.HandlerFunc {
@@ -445,6 +579,29 @@ async def test_saved_event_has_correlation_id(caplog, service):  # pytest-asynci
 def test_password_is_scrubbed(caplog):
     logging.getLogger("x").warning("authn.login.failure", extra={"password": "hunter2"})
     assert "hunter2" not in caplog.text
+
+# Application Insights export (§5): the distro replaced by an in-memory pipeline, so nothing is sent
+from opentelemetry.instrumentation.logging.handler import LoggingHandler
+from opentelemetry.sdk._logs import LoggerProvider
+from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+
+def test_only_warnings_are_exported_scrubbed(monkeypatch):
+    memory, provider = InMemoryLogRecordExporter(), LoggerProvider()
+    provider.add_log_record_processor(SimpleLogRecordProcessor(memory))
+    monkeypatch.setattr(azure.monitor.opentelemetry, "configure_azure_monitor",
+                        lambda **kw: logging.getLogger().addHandler(LoggingHandler(logger_provider=provider)))
+    for name in ("OTEL_TRACES_EXPORTER", "OTEL_METRICS_EXPORTER"):
+        monkeypatch.delenv(name, raising=False)     # restored after the test
+    assert telemetry.setup_telemetry(connection_string="InstrumentationKey=0", service="svc", env="test", version="1.0.0")
+    log = logging.getLogger("app.x")
+    log.info("http.request.completed", extra={"status": 200})
+    log.warning("authn.login.failure", extra={"password": "hunter2"})
+    logging.getLogger("azure.monitor.opentelemetry.exporter").warning("upload failed")
+    records = [item.log_record for item in memory.get_finished_logs()]
+    assert [r.body for r in records] == ["authn.login.failure"]
+    assert records[0].attributes["password"] == "***"
+    # also: remove the added LoggingHandler afterwards, and assert INSTRUMENTATIONS still covers
+    # azure.monitor.opentelemetry._constants._ALL_SUPPORTED_INSTRUMENTED_LIBRARIES
 ```
 
 ```ts
@@ -478,7 +635,11 @@ if strings.Contains(buf.String(), "hunter2") { t.Error("password not scrubbed") 
 - Values interpolated into the message (`f"..."`, template literals, `$"..."`, `%s` for event data) instead of fields
 - Free-text messages instead of `<area>.<noun>.<verb/outcome>` event names; a renamed event with no changelog entry
 - camelCase or PascalCase field names (`requestId`, `OrderId`) where snake_case is the house form
-- No request-context middleware, it isn't first in the chain, or an incoming `X-Request-ID` accepted without validating the pattern
+- No request-context middleware, it isn't first in the chain after CORS, or an incoming `X-Request-ID` accepted without validating the pattern
+- FastAPI `route` logged from `scope["route"].path` (drops `include_router` and outer-router prefixes), or a filled-in path logged instead of the template
+- A 4xx or 5xx `http.request.completed` at INFO when logs are exported at WARNING and up, or a `reason` carrying submitted values
+- `extra=` fields silently dropped by a plain text formatter
+- Application Insights auto-instrumentation (requests, dependencies, SQL) left on, tracing/metrics disabled only by argument, or the scrub filter missing from the exporter's handler
 - A log line inside a request with no `request_id`
 - An exception logged as an error *and* re-raised (log-and-throw), or logged anywhere other than the error mapper
 - 4xx client errors logged at ERROR
