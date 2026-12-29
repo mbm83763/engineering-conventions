@@ -133,15 +133,24 @@ the Environment Restrictions apply even to test databases.
 
 ```python
 # tests/security/test_route_auth_sweep.py
+from fastapi.routing import APIRoute, iter_route_contexts
+
 PUBLIC_ROUTES = {("GET", "/health")}
 DUMMY_ID = "00000000-0000-0000-0000-000000000000"
 
-PROTECTED = [
-    (method, route.path)
-    for route in app.routes if isinstance(route, APIRoute)
-    for method in route.methods
-    if (method, route.path) not in PUBLIC_ROUTES
-]
+# Not app.routes: it holds each include_router() as one entry, so it lists only the app's own
+# routes and the sweep passes while checking almost nothing. Not app.openapi() either: it skips
+# include_in_schema=False routes. iter_route_contexts flattens both, with the full prefixed path.
+PROTECTED = sorted(
+    (method, ctx.path)
+    for ctx in iter_route_contexts(app.routes)
+    if isinstance(ctx.original_route, APIRoute)
+    for method in ctx.methods
+    if (method, ctx.path) not in PUBLIC_ROUTES
+)
+
+def test_the_sweep_sees_included_routers():
+    assert ("GET", "/api/v1/orders") in PROTECTED   # a route added through include_router(prefix=...)
 
 @pytest.mark.parametrize("method,path", PROTECTED)
 async def test_every_route_requires_auth(client, method, path):
