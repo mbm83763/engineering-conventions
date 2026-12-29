@@ -192,6 +192,8 @@ for member in archive.infolist():
 | `Cross-Origin-Opener-Policy` | `same-origin` |
 | `Cache-Control` | `no-store` on any response containing personal or financial data |
 
+**No `Server` header.** uvicorn sends `server: uvicorn` by default: run it with `--no-server-header`. Kestrel: `ConfigureKestrel(o => o.AddServerHeader = false)`. Node's `http` and Go's `net/http` send none.
+
 **JSON API CSP:**
 ```
 Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
@@ -221,6 +223,7 @@ upgrade-insecure-requests
 - Missing `frame-ancestors` (clickjacking)
 - Sensitive responses cacheable (`no-store` missing)
 - CSP enforced for the first time without a report-only period
+- A `Server` header naming the app server (uvicorn's default)
 
 ---
 
@@ -230,10 +233,12 @@ Implemented once as gateway middleware (API item 8). Configured per route group.
 
 - **Keys:**
   - Authenticated traffic: identity ID.
-  - Anonymous traffic: client IP, taken from forwarded headers **only when they come from a known proxy**.
+  - Anonymous traffic: client IP, taken from forwarded headers **only when they come from a known proxy**. Directly on Azure App Service, which has no fixed proxy IPs, use the **last** `X-Forwarded-For` entry with its `:port` stripped: the front end appends what it saw, and everything to its left is the caller's to forge. Behind Front Door or API Management, count back one entry per trusted hop.
   - Credential endpoints: per account *and* per IP, so neither spraying nor single-account brute force works.
+  - **Shared service key** (one `X-Api-Key` for a headless caller, no account to count by): a per-IP lockout alone is allowed when the key is from a CSPRNG with ≥ 128 bits, only failures count, a locked IP gets `429` without its key being checked, and each failure is logged as `authn.login.failure` (§7) to alert on. A caller on shared outbound IPs (Logic Apps, other PaaS) can be locked out by a neighbour: give it its own outbound IP, or an IP allow-list.
   - Sensitive business flows: per account plus per device or flow (API6).
-- **Algorithm:** sliding window or token bucket. Use a **shared store** (Redis) whenever more than one instance runs. In-memory limiting is for single-instance local only.
+- **Unauthenticated limits belong at the edge** (Front Door WAF, API Management) when there is one: a per-IP limit in the app also locks out everyone behind one NAT (an office, a mobile carrier).
+- **Algorithm:** sliding window or token bucket. Use a **shared store** (Redis) whenever more than one instance or worker counts. In-memory limiting is fine locally, and deployed only on **one instance with one worker**, written down where the limiter is defined (each instance and worker counts on its own). Move to Redis before scaling out or adding a worker.
 - **Response:** `429` with `Retry-After`, rendered through the envelope as `error.code = "rate_limited"`. Log `ratelimit.exceeded` (§7).
 
 **Starting limits** (tune per project; financial apps keep the strict end):
@@ -250,7 +255,7 @@ Implemented once as gateway middleware (API item 8). Configured per route group.
 
 | Stack | Built-in / library | Trusted-proxy config |
 |---|---|---|
-| FastAPI | `slowapi` (Redis storage) | `uvicorn --proxy-headers --forwarded-allow-ips=<proxy ips>` |
+| FastAPI | `slowapi` (Redis storage) | `uvicorn --proxy-headers --forwarded-allow-ips=<proxy ips>`; on App Service, the last `X-Forwarded-For` entry (above). Never `--forwarded-allow-ips="*"`: uvicorn then trusts every hop and returns the leftmost entry, which the caller sets |
 | Hono | `hono-rate-limiter` (Redis store) | read `X-Forwarded-For` only behind a known proxy; otherwise `getConnInfo(c)` |
 | ASP.NET Core | `AddRateLimiter` + `RequireRateLimiting("policy")` | `ForwardedHeadersOptions.KnownProxies` / `KnownNetworks` |
 
@@ -265,6 +270,27 @@ builder.Services.AddRateLimiter(o =>
 app.MapPost("/api/v1/auth/login", Login).RequireRateLimiting("login");
 ```
 
+**Testing an in-process limiter.** Its counts are process-wide, so an autouse fixture resets every limiter before and after each test. Give the limiter a `clock` parameter, so window and lockout tests move a fake clock instead of sleeping.
+```python
+class RateLimiter:
+    def __init__(self, name: str, limit: int, window_seconds: float, clock: Callable[[], float] = time.monotonic): ...
+
+# tests/conftest.py
+@pytest.fixture(autouse=True)
+def _fresh_limits():
+    rate_limit.reset_all()   # registry of every limiter the module created
+    yield
+    rate_limit.reset_all()
+
+def test_the_window_slides():
+    clock = FakeClock()      # a callable whose .now the test moves
+    limiter = RateLimiter("t", limit=2, window_seconds=60, clock=clock)
+    limiter.hit("a"); clock.now += 30; limiter.hit("a")
+    assert limiter.hit("a") == 30        # seconds until the first call leaves the window
+    clock.now += 31
+    assert limiter.hit("a") is None
+```
+
 ### Repeated validation failures (optional)
 
 For APIs whose clients are built from the contract (`testing.md` §4), so a `422` is rare. It adds to the limits above and never replaces them: a `422` was already rejected, and most attacks send valid input.
@@ -277,9 +303,10 @@ For APIs whose clients are built from the contract (`testing.md` §4), so a `422
 - **Detect-only first**, behind a setting. Keep it off in local and CI runs, where Schemathesis sends invalid input on purpose (`testing.md` §4).
 
 **Flags:**
-- Credential or OTP endpoints with no limit, or an IP-only limit
-- Rate limiting keyed on a client-supplied header with no trusted-proxy check
-- In-memory limiter in a multi-instance deployment
+- Credential or OTP endpoints with no limit, or an IP-only limit (except a shared service key meeting the conditions above)
+- Rate limiting keyed on a client-supplied header with no trusted-proxy check: the leftmost `X-Forwarded-For` entry, or uvicorn `--forwarded-allow-ips="*"`
+- In-memory limiter deployed with more than one instance or worker, or without that being written down
+- A per-IP limit in the app where an edge (Front Door, API Management) could hold it
 - An OTP code that survives unlimited verify attempts
 - A client blocked after a single `422`, or permanently
 

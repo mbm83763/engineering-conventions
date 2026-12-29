@@ -159,7 +159,7 @@ Validate-then-connect leaves a DNS-rebinding window. Where the threat is real (u
 
 ```python
 # FastAPI — docs only in local. Middleware order: Starlette runs the LAST-registered
-# middleware first, so register this before request_context (backend-architecture.md, Stack-specific notes)
+# middleware first, so register this before request_context, and CORS after it (backend-architecture.md, Stack-specific notes)
 is_local = settings.env == "local"
 app = FastAPI(
     debug=is_local,
@@ -253,7 +253,7 @@ if cfg.Env == "local" {
 | Need | Python | TypeScript (Node) | .NET | Go |
 |---|---|---|---|---|
 | Random token | `secrets.token_urlsafe(32)` | `randomBytes(32).toString('base64url')` | `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` | `b := make([]byte, 32); rand.Read(b)` (`crypto/rand`) → `base64.RawURLEncoding.EncodeToString(b)` |
-| Constant-time compare | `hmac.compare_digest(a, b)` | `timingSafeEqual(a, b)` — equal-length `Buffer`s only; compare lengths first or compare digests | `CryptographicOperations.FixedTimeEquals(a, b)` | `subtle.ConstantTimeCompare(a, b) == 1`; `hmac.Equal` for MACs |
+| Constant-time compare | `hmac.compare_digest(a.encode(), b.encode())` — bytes: a `str` with a non-ASCII character (a header can carry one) raises `TypeError` | `timingSafeEqual(a, b)` — equal-length `Buffer`s only; compare lengths first or compare digests | `CryptographicOperations.FixedTimeEquals(a, b)` | `subtle.ConstantTimeCompare(a, b) == 1`; `hmac.Equal` for MACs |
 | AEAD encryption | `cryptography` `AESGCM` with a 32-byte key, random 12-byte nonce per message | `createCipheriv('aes-256-gcm', key, iv)` + `getAuthTag()` | `AesGcm` | `aes.NewCipher(key32)` + `cipher.NewGCM`, random nonce of `gcm.NonceSize()` bytes |
 | Store a token for lookup | store `sha256(token)`, never the token | same | same | same |
 
@@ -272,6 +272,7 @@ if not hmac.compare_digest(hashlib.sha256(provided.encode()).hexdigest(), row.to
 - Hand-rolled crypto, ECB mode, static or reused IVs/nonces
 - Passwords hashed with a fast hash (MD5/SHA-*), or encrypted reversibly
 - `==` / `===` / `.Equals` / `bytes.Equal` on a token, HMAC, or API key
+- `hmac.compare_digest` on `str` values from a request (a non-ASCII character raises `TypeError`, a 500)
 - `random`, `Math.random`, `new Random()` or `math/rand` producing anything security-relevant
 - Plaintext tokens stored where a hash would do
 - Sensitive values in query strings or path segments
@@ -484,7 +485,7 @@ async def receive_webhook(request: Request) -> None:
     if abs(time.time() - int(ts)) > 300:
         raise WebhookRejected("stale")
     expected = hmac.new(settings.webhook_secret, f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, sig):
+    if not hmac.compare_digest(expected.encode(), sig.encode()):  # bytes: a non-ASCII str raises TypeError
         raise WebhookRejected("signature")
     event = WebhookEvent.model_validate_json(body)
     if not await deliveries.mark_seen(event.delivery_id):  # unique insert; False if already present
@@ -656,9 +657,43 @@ type OrderUpdate struct {
 ```
 
 **API4 — bounded collections and bodies**
+
+FastAPI and uvicorn have no body limit. Add a pure-ASGI middleware just inside request context: refuse a too-large `Content-Length` before reading anything, count streamed bytes for chunked uploads (no `Content-Length`), and answer `413`.
 ```python
 @router.get("/orders")
 async def list_orders(limit: int = Query(20, ge=1, le=100), cursor: str | None = None): ...
+
+# app/core/http/middleware/body_limit.py
+from starlette.exceptions import HTTPException
+from starlette.responses import JSONResponse
+
+class BodyTooLarge(HTTPException):
+    """A Starlette HTTPException: FastAPI turns anything else raised while it reads a body into a 400."""
+    def __init__(self) -> None:
+        super().__init__(status_code=413, detail="Request body too large.")
+
+class BodyLimitMiddleware:
+    def __init__(self, app, max_bytes: int = 1024 * 1024) -> None:
+        self.app, self.max_bytes = app, max_bytes
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        declared = dict(scope["headers"]).get(b"content-length", b"")
+        if declared.isdigit() and int(declared) > self.max_bytes:
+            body = {"error": {"code": "payload_too_large", "message": "Request body too large."}}
+            return await JSONResponse(body, status_code=413)(scope, receive, send)
+        received = 0
+
+        async def counted():
+            nonlocal received
+            message = await receive()
+            received += len(message.get("body", b""))
+            if received > self.max_bytes:
+                raise BodyTooLarge()   # answered as 413 by FastAPI's HTTPException handler
+            return message
+
+        await self.app(scope, counted, send)
 ```
 ```ts
 const ListQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20), cursor: z.string().optional() });
@@ -690,6 +725,6 @@ class CoreBankingAdapter:
 - A write schema that accepts unknown fields (mass assignment)
 - A repository update that takes a free-form dict, `**kwargs` or `Partial<Entity>` instead of a patch type limited to updatable fields (`backend-architecture.md` → Typed in, typed out)
 - An ORM entity/model returned directly instead of a `responses/` DTO
-- A `limit` param with no enforced maximum; no request-body size limit
+- A `limit` param with no enforced maximum; no request-body size limit, or one that checks only `Content-Length` (chunked bodies pass), or a FastAPI limit whose exception isn't a Starlette `HTTPException` (answered as `400`)
 - An adapter passing a third-party payload to `service.ts` without validating it
 - An input value placed in an outbound URL path without encoding
