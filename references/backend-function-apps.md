@@ -56,7 +56,7 @@ tests/<feature_name>/ ...            # backend-architecture.md → Testing struc
 
 | FastAPI convention | Azure Functions equivalent |
 |---|---|
-| `app/gateway.py` + middleware chain | `function_app.py` registers triggers; cross-cutting concerns are **decorators** on the route function, applied in the gateway order (request context → auth → rate limit → idempotency → route) |
+| `app/gateway.py` + middleware chain | `function_app.py` registers triggers; cross-cutting concerns are **decorators** on the route function, applied in the gateway order (request context → auth → rate limit → idempotency → route). CORS, where needed, is the Function App's platform setting, so it is already outside them |
 | `@router.post(...)` in `route.py` | `@app.route(route="v1/<resource>", methods=[...])` in `function_app.py`, delegating to `route.py` in one line |
 | `Depends()` | `dependencies.py` factories with `@lru_cache(maxsize=1)` — one instance per worker process, built lazily on first request |
 | Request parsing / validation | `req.get_json()` → `Schema.model_validate(body)` inside the route; invalid JSON → 400 envelope; `ValidationError` → 422 via the error mapper |
