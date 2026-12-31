@@ -11,26 +11,14 @@ function fixture(files = {}) {
   const base = {
     'SKILL.md': [
       '# Skill',
-      'Load `references/backend-database.md` and `references/frontend-data-layer.md`, `frontend-ui-interaction.md`, `frontend-app-shell-and-quality.md`, `frontend-ux.md`, `apple-hig.md`.',
+      'Load `references/backend-database.md`, `security-auth-crypto.md` and `apple-hig.md`.',
       'See [Scope](#scope-always-apply).',
       '## Scope (always apply)',
-      '### Section numbers',
-      '| Group | File | Sections |',
-      '|---|---|---|',
-      '| Frontend | `frontend-data-layer.md` | §1–1 |',
-      '| | `frontend-ui-interaction.md` | §2–2 |',
-      '| | `frontend-app-shell-and-quality.md` | §3–3 |',
-      '| | `frontend-ux.md` | §4–4 |',
-      '| Own | `backend-database.md` | |',
-      '---',
       '',
     ].join('\n'),
     'README.md': '# Readme\n',
     'references/backend-database.md': '# DB\n## 1. Naming\n## 3. Types\n### 3.1 Getting types out\nSee §3.1 and §1.\n',
-    'references/frontend-data-layer.md': '# FE data\n## 1. Folders\nSee §4.\n',
-    'references/frontend-ui-interaction.md': '# FE UI\n## 2. Styling\n',
-    'references/frontend-app-shell-and-quality.md': '# FE shell\n## 3. Shell\n',
-    'references/frontend-ux.md': '# FE UX\n## 4. Decisions\n',
+    'references/security-auth-crypto.md': '# Auth\n## A04 Crypto\n## A07 Login\n',
     'references/apple-hig.md': '# HIG\nSee `buttons.md › Style`.\n',
     'references/hig/buttons.md': '# Buttons\n## Style\nSee [Style](#style).\n',
   };
@@ -67,15 +55,12 @@ test('a section reference to a missing section fails', () => {
   assert.ok(failures.some((f) => f.includes('backend-database.md has no section 7')), failures.join('\n'));
 });
 
-test('a frontend reference to the wrong frontend file fails and names the right one', () => {
-  const { failures } = run({ 'references/debugging.md': '# Debug\nSee `frontend-ux.md` §3.\n' });
-  assert.ok(failures.some((f) => f.includes('frontend-ux.md has no section 3 (§3 is in frontend-app-shell-and-quality.md)')), failures.join('\n'));
-});
-
-test('a bare § in a frontend file resolves across the shared sequence', () => {
-  assert.deepEqual(run().failures, []);
-  const { failures } = run({ 'references/frontend-data-layer.md': '# FE data\n## 1. Folders\nSee §9.\n' });
-  assert.ok(failures.some((f) => f.includes('no section 9 in the frontend files')), failures.join('\n'));
+test('an OWASP reference must point at a file with that section', () => {
+  const ok = run({ 'README.md': '# Readme\nSee `security-auth-crypto.md` A04 and A07.\n' });
+  assert.deepEqual(ok.failures, []);
+  assert.equal(ok.stats.owaspRefs, 2);
+  const { failures } = run({ 'README.md': '# Readme\nSee `security-auth-crypto.md` A04/A03.\n' });
+  assert.ok(failures.some((f) => f.includes('security-auth-crypto.md has no A03 section')), failures.join('\n'));
 });
 
 test('a bare § continuing a list takes the file named before it', () => {
@@ -120,15 +105,18 @@ test('a HIG citation to a missing heading fails', () => {
   assert.ok(failures.some((f) => f.includes('no heading "Colour" in buttons.md')), failures.join('\n'));
 });
 
-test('a reference file named nowhere fails', () => {
-  const { failures } = run({ 'references/orphan-notes.md': '# Orphan\n' });
-  assert.ok(failures.some((f) => f.startsWith('orphan-notes.md: not named')), failures.join('\n'));
+test('a reference file SKILL.md does not name fails, even when another file names it', () => {
+  const { failures } = run({ 'references/orphan-notes.md': '# Orphan\n', 'references/apple-hig.md': '# HIG\nSee `orphan-notes.md`.\n' });
+  assert.ok(failures.includes('orphan-notes.md: not named in SKILL.md'), failures.join('\n'));
 });
 
-test('the section map must match the headings and list numbered files', () => {
-  const { failures } = run({ 'references/frontend-ux.md': '# FE UX\n## 4. Decisions\n## 5. Memory\n', 'references/debugging.md': '# D\n## 1. One\n' });
-  assert.ok(failures.some((f) => f.includes('frontend-ux.md is §4–4; its headings are §4–5')), failures.join('\n'));
-  assert.ok(failures.some((f) => f.includes("debugging.md has numbered sections but isn't in the section map")), failures.join('\n'));
+test('a SKILL.md body over 13,000 characters or a reference over 28,000 fails', () => {
+  const skill = (n) => run({ 'SKILL.md': `---\r\nname: x\r\n---\r\n${'x'.repeat(n)}` }).failures.filter((f) => f.includes('the cap is 13000'));
+  assert.equal(skill(13_001).length, 1);
+  assert.equal(skill(13_000).length, 0); // the frontmatter doesn't count
+  const ref = run({ 'references/apple-hig.md': `# HIG\n${'x'.repeat(28_000)}\n` }).failures;
+  assert.ok(ref.some((f) => f.startsWith('references/apple-hig.md:1:') && f.includes('the cap is 28000')), ref.join('\n'));
+  assert.deepEqual(run({ 'references/apple-hig.md': `# HIG\n${'x\r\n'.repeat(13_990)}` }).failures, []);
 });
 
 test('SKILL.md over 500 lines fails, over 450 warns', () => {

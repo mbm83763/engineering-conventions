@@ -6,7 +6,7 @@ FastAPI. The feature folder, layers, patterns, envelope, error mapper and
 tests from `backend-architecture.md` stay exactly the same; this file covers
 only what the Functions host changes. The Python code it shares with FastAPI
 (database types, logging, security samples) is in `backend-fastapi.md`; logging
-on Functions is in its §3 ("Python on Azure Functions").
+on Functions is in `backend-fastapi-logging.md` §3 ("Python on Azure Functions").
 
 ## Table of contents
 1. [When to choose Functions](#1-when-to-choose-functions)
@@ -45,7 +45,7 @@ app/
 └── core/
     ├── config.py                    # pydantic-settings, get_settings() cached
     ├── db.py                        # one async engine/session factory per worker
-    ├── logging.py                   # backend-fastapi.md §3 (attach filters to the host's handlers)
+    ├── logging.py                   # backend-fastapi-logging.md §3 (attach filters to the host's handlers)
     └── http/
         ├── envelope.py              # json_response(Envelope, status, headers)
         ├── error_mapper.py          # to_error_response(exc) — the one place exceptions become responses
@@ -64,9 +64,9 @@ tests/<feature_name>/ ...            # backend-architecture.md → Testing struc
 | `@app.exception_handler` | One `try/except Exception` in each route that hands every error to `error_mapper.to_error_response(exc)` |
 | `response_model=Envelope[...]` | `json_response(Envelope(data=...), status)` with the DTO from `responses/` |
 | Auth middleware | Function keys at the host, plus an auth decorator for user identity (§5) |
-| Rate limiting | Not in the app: put Azure API Management or Front Door in front for per-client limits, or document the gap (`security-topics.md` §5) |
+| Rate limiting | Not in the app: put Azure API Management or Front Door in front for per-client limits, or document the gap (`security-headers-rate-limits.md` §5) |
 | Async jobs (`commands/` + `jobs.py`) | A queue trigger (`@app.queue_trigger`) or Durable Functions — not an HTTP trigger polling itself |
-| Uvicorn / `uvicorn.access` logs | The Functions host and Application Insights; app logs go through the host's handlers (`backend-fastapi.md` §3) |
+| Uvicorn / `uvicorn.access` logs | The Functions host and Application Insights; app logs go through the host's handlers (`backend-fastapi-logging.md` §3) |
 
 ## 4. Route, dependencies and decorators
 
@@ -115,7 +115,7 @@ def get_audit_manager() -> AuditManager:
 import functools, json, logging, re, time, uuid
 from collections.abc import Awaitable, Callable
 import azure.functions as func
-from app.core.http.envelope import error_reason   # security-topics.md §6
+from app.core.http.envelope import error_reason   # security-errors-logging.md §6
 from app.core.logging import request_id_var
 
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -165,7 +165,7 @@ def with_request_context(template: str) -> Callable[[Route], Route]:
 ## 5. Auth
 
 - **A function key authenticates the caller, not a user.** `AuthLevel.FUNCTION` proves the caller holds a key. Use it for service-to-service calls where the calling service is the only client. Keys are secrets: they live in the caller's secret store, never in code, logs, or URLs that get logged (Environment Restrictions in `~/.claude/CLAUDE.md`).
-- **User identity** (anything acting on behalf of a person) needs real authentication: Entra ID via App Service Authentication (read the validated `x-ms-client-principal` header only when the platform sets it), or JWT validation in a `@require_identity` decorator using the rules in `security-web-api.md` A07.
+- **User identity** (anything acting on behalf of a person) needs real authentication: Entra ID via App Service Authentication (read the validated `x-ms-client-principal` header only when the platform sets it), or JWT validation in a `@require_identity` decorator using the rules in `security-auth-crypto.md` A07.
 - `AuthLevel.ANONYMOUS` only with a comment saying why the trigger is public (A01, deny by default).
 - Scope and ownership checks stay in `manager.py`'s guard chain, exactly as in FastAPI.
 

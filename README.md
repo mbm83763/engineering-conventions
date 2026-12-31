@@ -18,7 +18,7 @@ In a repo built on a different stack, the skill follows that repo's own conventi
 
 ![SKILL.md routes each kind of task to the reference files it needs; five rules apply to every task](docs/images/routing.svg)
 
-`SKILL.md` is short on purpose. It holds the five rules that always apply and a routing table, and it loads only the reference files the task needs:
+`SKILL.md` is short on purpose: its body stays under 13,000 characters (5,000 tokens), so Claude Code can keep all of it when a long session is compacted. It holds five rules that always apply, and tables that say which reference files to load for which change. Each reference file covers what one kind of task needs, so an ordinary change loads little it doesn't use. The five rules:
 
 - **Environment restrictions:** no destructive database or cloud commands, secrets masked, local blockchains only, ask before anything irreversible. These live in `global/CLAUDE.md` so they apply even if the skill never loads.
 - **Scope:** do what was asked, completely, and nothing beyond it.
@@ -28,13 +28,13 @@ In a repo built on a different stack, the skill follows that repo's own conventi
 
 ## Security
 
-![security-owasp.md is the entry point and sends each concern to one of ten detail files, each tagged with its OWASP list](docs/images/security-map.svg)
+![security-owasp.md is the entry point, and each concern has its own detail file, tagged with its OWASP list](docs/images/security-map.svg)
 
-Security work and every code review start at `references/security-owasp.md`. It holds the consolidated checklist and routes each concern to the file that covers it:
+Security work starts at `references/security-owasp.md`, and `SKILL.md` names the file for each concern. Every review also loads `references/reviewing.md`, which holds the format for findings, the checklist and the OWASP IDs. Covered:
 
 - the OWASP Top 10:2025 and API Security Top 10
 - the LLM Top 10 and Agentic Top 10
-- topic cheat sheets
+- one file per topic: sessions, uploads, headers and rate limits, errors and logging, React, post-quantum, honeypots
 - CI/CD and deployment
 - threat modeling and ASVS
 - the Mobile, Desktop, Smart Contract and IoT Top 10 mappings in the Android, Flutter, WPF, Solidity and firmware files
@@ -45,7 +45,7 @@ Every finding is tagged with its ID (`A01 / API1`, `LLM06`, `M9`, `DA5`, `SC08`,
 
 ![Two risks with two timelines: confidentiality needs post-quantum key exchange now; authenticity needs crypto-agility planned now](docs/images/post-quantum.svg)
 
-`references/security-topics.md` §11 covers the move to post-quantum cryptography. The other security, mobile and firmware files link to it.
+`references/security-post-quantum.md` §11 covers the move to post-quantum cryptography. The other security, mobile and firmware files link to it.
 
 - **Confidentiality needs action now.** Traffic and wrapped keys recorded today can be decrypted once a quantum computer exists. The rules: TLS 1.3 with hybrid `X25519MLKEM768` key exchange, symmetric key wrapping, and AES-256.
 - **Authenticity needs a plan now.** Signatures can only be forged later, so the rule is crypto-agility:
@@ -73,17 +73,18 @@ To update, pull the repo. Claude Code reads the skill fresh at the start of each
 SKILL.md                    always-apply rules + routing table (the entry point)
 global/CLAUDE.md            Environment Restrictions to copy into ~/.claude/CLAUDE.md
 references/                 one file per area; loaded only when the task needs it
-  backend-*.md              rules: architecture, database, logging, Azure Functions
-  backend-<stack>.md        one per stack (fastapi, hono, aspnet, go): gateway, types, logging setup, security code
-  frontend-*.md             data layer, UI and interaction, app shell, UX laws
-  mobile-android.md         Kotlin + Compose, Keystore, BLE, OWASP Mobile Top 10
-  mobile-flutter.md         Flutter + Riverpod, secure storage, iOS ATS, BLE, codegen, OWASP Mobile Top 10
-  desktop-wpf.md            WPF + MVVM Toolkit, direct-DB rules, DPAPI, Velopack, OWASP Desktop Top 10
-  contracts-solidity.md     Solidity + Foundry, OpenZeppelin, deploy keys, indexing, wagmi dApps, OWASP SC Top 10
+  backend-*.md              rules: architecture, patterns, database, logging, Azure Functions
+  backend-<stack>.md        one per stack (fastapi, hono, aspnet, go): gateway, types, logging, security code
+  frontend-*.md             data layer, styling, motion, tables and drag-and-drop, app shell, UX laws
+  mobile-android*.md        Kotlin + Compose, Keystore, OWASP Mobile Top 10; BLE in its own file
+  mobile-flutter*.md        Flutter + Riverpod, codegen; BLE, and security and release, in their own files
+  desktop-wpf*.md           WPF + MVVM Toolkit; direct-DB rules, DPAPI, Velopack, OWASP Desktop Top 10 in -security-release
+  contracts-*.md            Solidity + Foundry, OpenZeppelin, deploy keys, OWASP SC Top 10; dApps and indexing in contracts-dapp
   firmware-esp-idf.md       ESP-IDF, NVS, Secure Boot, GATT, OWASP IoT Top 10
-  security-*.md             OWASP entry point and detail files (see above)
+  security-*.md             OWASP entry point and one file per topic (see above)
+  reviewing.md              how to write findings, the review checklist, OWASP IDs and severity
   testing.md                every kind of test and where it runs; smoke, contract, fuzz, load, mutation, visual
-  debugging.md, tooling-and-config.md, git-and-release.md
+  debugging.md, tooling-and-config.md, tooling-apps.md, git-and-release.md
   product-analytics.md      analytics entry point: workflow, contracts, where the pieces live, privacy
   analytics-*.md            business events and outbox, process mining, providers, infrastructure
   apple-hig.md              when and how to use Apple's HIG pages, and which to load per screen
@@ -125,7 +126,7 @@ All are Node with no dependencies.
 
 | Script                               | What it does                                                                                                                                                                            |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/check-refs.mjs`             | Checks the skill's own cross-references: paths, `file.md` §N references, the section map in `SKILL.md`, Markdown links and anchors, HIG citations, and the `SKILL.md` length. Read-only |
+| `scripts/check-refs.mjs`             | Checks the skill's own cross-references: paths, `file.md` §N and OWASP references, Markdown links and anchors, HIG citations, that `SKILL.md` names every file, and the size limits. Read-only |
 | `scripts/contrast.mjs <globals.css>` | WCAG contrast for every Tailwind/shadcn token pair, light and dark. Run from a project; read-only                                                                                       |
 
 Tests: `node --test scripts/*.test.mjs`.
@@ -175,7 +176,7 @@ The four cost $11.86 together. The Android baseline lost a point both times for 
 ## Contributing a convention
 
 1. Change the reference file that owns the topic, and add a **Flags** line if reviewers should catch the problem.
-2. If the change adds a new area, add a routing line in `SKILL.md`.
+2. Keep a file to what one kind of task needs. `check-refs.mjs` fails above 28,000 characters (13,000 for the body of `SKILL.md`): split the file by when each part is needed, and name the new file in `SKILL.md`.
 3. Add or update an eval case: copy a folder in `evals/`, change the prompt, and write one checkable statement per grader file.
 4. Run `node scripts/check-refs.mjs` and `node --test scripts/*.test.mjs`; both must pass. After changing a backend stack file's logging code, also run `node tests/templates/run.mjs <stack>`. Cite another file's section as `file.md` §N, with the full file name, never a shortened one.
 5. Open a pull request. Never commit straight to `main`; the formats are in `references/git-and-release.md`.

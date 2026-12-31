@@ -107,9 +107,9 @@ stack's file: `backend-fastapi.md`, `backend-hono.md`, `backend-aspnet.md` or
 
 - **The app connects as its own identity** with only the grants it uses (`SELECT, INSERT` on specific tables, for example). Never `db_owner`, `sysadmin`, or the database's admin user.
 - **Schema changes run as a different identity** from the app's, so a compromised app can't alter or drop tables.
-- **Prefer managed identity / Entra ID auth** over SQL passwords. When a password is unavoidable, it comes from the secrets loader (`security-topics.md` §8).
+- **Prefer managed identity / Entra ID auth** over SQL passwords. When a password is unavoidable, it comes from the secrets loader (`security-errors-logging.md` §8).
 - **The required grants are documented** next to the schema (the model file's module docstring, or the header of the generated migration), so whoever applies them doesn't have to guess.
-- **Connections are encrypted:** `Encrypt=yes` (SQL Server, ODBC Driver 18 defaults to it) and `sslmode=require` or stricter (PostgreSQL) (`security-web-api.md` A04).
+- **Connections are encrypted:** `Encrypt=yes` (SQL Server, ODBC Driver 18 defaults to it) and `sslmode=require` or stricter (PostgreSQL) (`security-auth-crypto.md` A04).
 
 ## 7. SQL Server notes
 

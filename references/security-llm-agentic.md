@@ -56,7 +56,7 @@ user = (
 
 ### LLM03 Supply Chain
 - Pin model IDs explicitly in config (a dated model ID, not a floating "latest" alias). Treat a model change like a dependency bump: re-run the eval/regression suite.
-- Pin provider SDKs and agent frameworks like any dependency (A03 in `security-web-api.md`).
+- Pin provider SDKs and agent frameworks like any dependency (A03 in `security-supply-chain.md`).
 
 ### LLM04 Data & Model Poisoning
 - Every knowledge/RAG source has an owner and provenance (`source`, `source_updated`) and goes through review before going live.
@@ -198,7 +198,7 @@ Router ↔ sub-agent ↔ composer ↔ critic messages get spoofed, tampered with
 One agent's error or bad output propagates and amplifies through the chain.
 - Each stage validates its input and can fail closed independently. A malformed sub-agent result becomes a handoff, not something the composer works around.
 - Retries are bounded; circuit breakers sit on flaky tools and upstream systems; no unbounded re-planning loops (LLM10).
-- Failures are attributable: every stage logs its decision with the shared request ID (`security-topics.md` §7).
+- Failures are attributable: every stage logs its decision with the shared request ID (`security-errors-logging.md` §7).
 
 ### ASI09 Human-Agent Trust Exploitation
 Users over-trust the agent, or the agent is manipulated into using that trust to mislead or pressure them.

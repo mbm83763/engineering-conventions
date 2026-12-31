@@ -15,7 +15,7 @@ dickwu/apple-design-skill under the MIT License.
 |---|---|
 | A Flutter screen that ships to iOS (or macOS) | The pages below, plus `mobile-flutter.md` §11 for the Flutter names |
 | An iOS or macOS design review, or a question about Apple's guidelines | The pages below |
-| A React web app | Apple's principles only, never its platform values or iOS patterns: no pt sizes, no 44 pt targets, no "avoid an app-specific appearance setting". The frontend files' numbers and patterns stay the rule, e.g. 16px body text (`frontend-ui-interaction.md` §7) and the light/dark toggle (`frontend-app-shell-and-quality.md` §12) |
+| A React web app | Apple's principles only, never its platform values or iOS patterns: no pt sizes, no 44 pt targets, no "avoid an app-specific appearance setting". The frontend files' numbers and patterns stay the rule, e.g. 16px body text (`frontend-styling.md` §7) and the light/dark toggle (`frontend-app-shell-and-quality.md` §12) |
 | An Android app, or the Android side of a Flutter app | Not the HIG: Material conventions (`mobile-android.md`, `mobile-flutter.md` §11) |
 | Native SwiftUI, UIKit or AppKit | Not a house stack: follow that repo's own conventions. The pages still apply to its design |
 
@@ -30,14 +30,14 @@ dickwu/apple-design-skill under the MIT License.
    checks that the page and heading exist. Quote under 15 words and paraphrase the rest. Never
    paste passages into an answer.
 4. **No page covers it → say it's judgment.** Never invent a guideline.
-5. **Findings follow `SKILL.md` → Review output.** The Why is the page citation. The Fix is
+5. **Findings follow `reviewing.md` §1.** The Why is the page citation. The Fix is
    written in the user's framework (`BottomNavigationBar` or `CupertinoTabBar`, not
    `UITabBarController`, for Flutter).
 6. **On a house stack, the house rule wins any conflict; the HIG only fills the gaps.** Where
    the house deliberately follows Apple, the house file says so, e.g. title-style button labels
    on iOS (`mobile-flutter.md` §11). Examples where the house rule stands: 48 dp targets on
    Android beside Apple's 44 pt on iOS (`mobile-flutter.md` §11), and the contrast rules in
-   `frontend-ui-interaction.md` §7. A difference between a house rule and the HIG is not a
+   `frontend-styling.md` §7. A difference between a house rule and the HIG is not a
    review finding.
 
 ## Always load
