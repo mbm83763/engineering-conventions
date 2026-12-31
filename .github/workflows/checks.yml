@@ -4,6 +4,10 @@ name: Checks
 # templates:  runs the request-log code printed in each backend stack file against the newest
 #             framework versions, so a release that breaks it shows up here. The weekly run
 #             catches that even when nobody is changing the skill.
+#
+# Every job here is a required status check on main, one per stack for templates (see branch
+# protection). Keep the job and stack names, or change the rule with them: a required name
+# that no longer runs blocks every pull request. A new stack has to be added to the rule.
 
 on:
   pull_request:
