@@ -91,7 +91,7 @@ Prefer the project's own scripts (`package.json` scripts, `Makefile`, `Taskfile.
 
 ## 6. Special cases
 
-- **Flaky tests are bugs.** Find the shared state, ordering dependency, real clock, or real network call. Fix it with isolation, a fake clock, or the adapter fake — never a retry decorator or a `sleep`. Run the test repeatedly to prove it's stable — `pytest --count=50` (pytest-repeat), `vitest run --repeat 50` on the test, `dotnet test` in a loop.
+- **Flaky tests are bugs.** Find the shared state, ordering dependency, real clock, or real network call. Fix it with isolation, a fake clock, or the adapter fake — never a retry decorator or a `sleep`. Run the test repeatedly to prove it's stable — `pytest --count=50` (pytest-repeat), `vitest run --repeats 50` on the test, `dotnet test` in a loop.
 - **LLM output bugs.** Reproduce with the exact inputs, the pinned model ID, and the prompt version. Expect nondeterminism, so judge a fix on an eval set rather than one run (`security-llm-agentic.md`). Check the input to the model (retrieval, masking, truncation) before blaming the prompt.
 - **"Works locally, fails deployed."** Compare config and environment, not code: env vars, feature flags, versions of the runtime and dependencies, data shape, permissions. Gather the deployed logs by `request_id`. Never reproduce it by pointing local code at a shared or cloud resource.
 - **Concurrency and race bugs.** Reproduce with parallel requests in a test (e.g. `asyncio.gather` / `Promise.all` on the same key). Typical causes are a missing unique constraint, check-then-act without a transaction, or idempotency handled only in memory.
