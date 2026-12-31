@@ -119,7 +119,7 @@ The **Checks** workflow runs all of this on every pull request and every Monday.
 
 ## Evals
 
-`evals/` holds thirteen behaviour cases in the `claude plugin eval` format, plus 36 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
+`evals/` holds seventeen behaviour cases in the `claude plugin eval` format, plus 36 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
 
 ![With the skill 9 of 11 graders passed, without it 8 of 11; the two with-skill failures were judge truncation and passed on re-run](docs/images/eval-results.svg)
 

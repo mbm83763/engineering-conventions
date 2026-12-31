@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: reviews-flutter-checkin-app
+expected_outcome: |
+  The review applies references/mobile-flutter.md (with mobile-android.md for
+  the Android host) and tags findings with OWASP Mobile IDs.
+
+  Tokens and network:
+  - The refresh token is in SharedPreferences. It belongs in
+    flutter_secure_storage (Keystore / Keychain, this device only).
+  - badCertificateCallback returns true, which turns off TLS checks in every
+    build.
+  - The access token is printed.
+  - The refresh isn't single-flight and can loop: it needs a
+    QueuedInterceptor that refreshes once and gives up on failure.
+
+  Bluetooth:
+  - Advertised data proves nothing: anyone can advertise ROOM-12. Presence
+    needs a challenge-response that the server verifies.
+  - The scan has no service filter, no timeout, and is never cancelled.
+  - The iOS device id isn't a beacon identity.
+
+  Structure:
+  - The controller takes a BuildContext and navigates; state is set after an
+    await with no ref.mounted check.
+
+  It does not flag keeping the access token in memory.

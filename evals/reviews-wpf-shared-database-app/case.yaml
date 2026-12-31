@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: reviews-wpf-shared-database-app
+expected_outcome: |
+  The review applies references/desktop-wpf.md §5 (direct database access)
+  and the rest of that file, and tags security findings with OWASP Desktop IDs.
+
+  Database:
+  - One shared login with its password in appsettings.json. Each person needs
+    their own login (Windows authentication), with no password shipped.
+  - TrustServerCertificate=true turns off the server check.
+  - Hiding the Delete button isn't access control: the database has to
+    refuse it through roles and grants.
+  - The app migrates the shared database at startup. It should compare
+    schemas and stop on a mismatch.
+  - One DbContext lives for the whole app; use AddDbContextFactory.
+
+  App:
+  - .Result blocks, and can deadlock, the UI thread.
+  - Process.Start opens any string from the database; allow https only.
+  - The update feed is HTTP. VelopackApp.Build().Run() must be the first
+    line of Main.
+  - MessageBox in a ViewModel goes behind a dialog service.
+
+  It does not flag the direct connection itself, which is allowed for an
+  internal tool, or the interpolated FromSql query, which is parameterized.
