@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * run.mjs: runs the request-log code printed in references/backend-<stack>.md.
+ * run.mjs: runs the request-log code printed in references/backend-<stack>.md
+ * (backend-function-apps.md for `functions`).
  *
- *   node tests/templates/run.mjs <fastapi|hono|aspnet|go>
+ *   node tests/templates/run.mjs <fastapi|functions|hono|aspnet|go>
  *
  * It copies the code blocks out of the Markdown, installs the newest framework versions, and
  * starts a small app that uses them. Every stack gets the same requests and must write the same
@@ -66,7 +67,7 @@ const stacks = {
     const doc = 'backend-fastapi.md';
     const errors = block('security-topics.md', 'def error_envelope');
     write('app/core/logging.py', block(doc, 'def configure_logging') + '\n' + block('security-topics.md', 'class ScrubFilter'));
-    write('app/core/http/envelope.py', between(errors, 'def error_envelope', '# app/core/http/error_mapper.py'));
+    write('app/core/http/envelope.py', between(errors, '# app/core/http/envelope.py', '# app/core/http/error_mapper.py'));
     write('error_mapper.txt', between(errors, '@app.exception_handler(AppError)'));
     write('app/core/http/middleware/request_context.py', block(doc, 'class RequestContextMiddleware'));
     write('app/core/http/middleware/body_limit.py', between(block(doc, 'class BodyLimitMiddleware'), '# app/core/http/middleware/body_limit.py'));
@@ -76,6 +77,13 @@ const stacks = {
     const uv = 'uv run --isolated --no-project --upgrade --with fastapi --with httpx --with python-json-logger --with pytest python';
     run(`${uv} -m pytest -q -p no:cacheprovider`, { show: true });
     return run(`${uv} app_under_test.py`);
+  },
+
+  functions() {
+    write('app/core/logging.py', block('backend-fastapi.md', 'def configure_logging') + '\n' + block('security-topics.md', 'class ScrubFilter'));
+    write('app/core/http/envelope.py', between(block('security-topics.md', 'def error_envelope'), '# app/core/http/envelope.py', '# app/core/http/error_mapper.py'));
+    write('app/core/http/decorators.py', block('backend-function-apps.md', 'def with_request_context'));
+    return run('uv run --isolated --no-project --upgrade --with azure-functions --with pydantic --with python-json-logger python app_under_test.py');
   },
 
   hono() {
@@ -122,6 +130,8 @@ const EXPECTED = {
   'case-health': { status: 200, probe: true },
   'case-ready': { status: 200, probe: true },
 };
+// The Functions host answers an unknown path itself, before any of our code runs.
+const NOT_OURS = { functions: ['case-unmatched'] };
 const LEVELS = { info: 'info', information: 'info', warn: 'warn', warning: 'warn', error: 'error' };
 
 /** One log line as { event, level, status, route, reason, request_id }, from any of the four formats. */
@@ -141,8 +151,9 @@ function check(output) {
   const lines = output.split(/\r?\n/).filter((l) => l.startsWith('{')).map((l) => JSON.parse(l));
   const replies = lines.filter((l) => l.reply);
   const logs = lines.filter((l) => !l.reply).map(logLine).filter((l) => l.event === 'http.request.completed');
+  const cases = Object.entries(EXPECTED).filter(([name]) => !NOT_OURS[stack]?.includes(name));
   let failed = 0;
-  for (const [name, want] of Object.entries(EXPECTED)) {
+  for (const [name, want] of cases) {
     try {
       const reply = replies.find((r) => r.reply === name);
       assert.ok(reply, 'no reply');
@@ -165,7 +176,7 @@ function check(output) {
   }
   if (failed) {
     console.error(`\nThe app's output:\n${output}`);
-    throw new Error(`${stack}: ${failed} of ${Object.keys(EXPECTED).length} cases failed`);
+    throw new Error(`${stack}: ${failed} of ${cases.length} cases failed`);
   }
 }
 

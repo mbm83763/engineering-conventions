@@ -326,9 +326,22 @@ For APIs whose clients are built from the contract (`testing.md` §4), so a `422
 
 ```python
 # app/core/http/envelope.py — the one error shape: handlers and middleware both use it
+import re
+
 def error_envelope(code: str, message: str, request_id: str | None, details: list[dict] | None = None) -> dict:
     error = {"code": code, "message": message} | ({"details": details} if details else {})
     return {"data": None, "meta": {"requestId": request_id}, "error": error}
+
+_NAME = re.compile(r"[A-Za-z_]\w{0,63}|\d{1,4}")  # a field name or a list index
+
+def error_reason(code: str, details: list[dict] | None = None) -> str:
+    """`reason` for the request log (backend-logging.md §4): a 422's field paths and error types, else
+    the code. The caller picks the name of an unknown field or a dict key, so an unknown field is
+    logged as `*`, and so is any key that isn't a plain name (an email, a card number)."""
+    def field(detail: dict) -> str:
+        path = [str(part) if _NAME.fullmatch(str(part)) else "*" for part in detail["loc"]]
+        return ".".join([*path[:-1], "*"] if detail["type"] == "extra_forbidden" else path)
+    return "; ".join(f"{field(d)}: {d['type']}" for d in details or ())[:300] or code
 
 # app/core/http/error_mapper.py
 @app.exception_handler(AppError)

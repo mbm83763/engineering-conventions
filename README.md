@@ -113,7 +113,7 @@ All are Node with no dependencies.
 
 Tests: `node --test scripts/*.test.mjs`.
 
-`node tests/templates/run.mjs <fastapi|hono|aspnet|go>` copies the logging setup and request middleware out of a backend stack file, runs them in a small app on the newest framework versions, and checks that every stack writes the same log lines. It downloads packages and writes only to `tests/templates/.build/`.
+`node tests/templates/run.mjs <fastapi|functions|hono|aspnet|go>` copies the logging setup and request middleware out of a backend stack file, runs them in a small app on the newest framework versions, and checks that every stack writes the same log lines. It downloads packages and writes only to `tests/templates/.build/`.
 
 The **Checks** workflow runs all of this on every pull request and every Monday.
 
