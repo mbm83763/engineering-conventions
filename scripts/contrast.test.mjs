@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { checkCss, contrastRatio, parseColor, parseTokens } from './contrast.mjs';
 
 const ratio = (fg, bg) => contrastRatio(parseColor(fg).rgb, parseColor(bg).rgb);
@@ -79,4 +80,23 @@ test('tokens are read from :root and .dark inside @layer, comments ignored', () 
   assert.equal(light.get('--a'), '#fff');
   assert.equal(dark.get('--a'), '#000');
   assert.equal(light.has('--x'), false);
+});
+
+test('a file with nothing to check fails instead of passing on 0 checks', () => {
+  const { rows, failures } = checkCss(':root { --success: #0a0; } .dark { --success: #0f0; }');
+  assert.equal(rows.length, 0);
+  assert.match(failures.join(), /no pair to check/);
+});
+
+test('a colour token that no pair covers is named', () => {
+  const { failures, notes } = checkCss(':root { --background: #fff; --foreground: #000; --success: #0a0; --radius: 4px; }');
+  assert.deepEqual(failures, []);
+  assert.ok(notes.some((n) => /not checked/.test(n) && n.includes('--success') && !n.includes('--radius')), notes.join());
+});
+
+test('the token sample in frontend-ui-interaction.md passes', () => {
+  const doc = readFileSync(new URL('../references/frontend-ui-interaction.md', import.meta.url), 'utf8');
+  const { rows, failures } = checkCss(doc.match(/```css\r?\n\/\* globals\.css \*\/([\s\S]*?)```/)[1]);
+  assert.deepEqual(failures, []);
+  assert.equal(rows.length, 4);   // brand and success, light and dark
 });
