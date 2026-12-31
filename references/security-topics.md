@@ -114,11 +114,12 @@ async def refresh(presented: str) -> TokenPair:
     row = await tokens.get_by_hash(sha256(presented))
     if row is None or row.expires_at < now():
         raise InvalidToken()
-    if row.used_at is not None:                      # reuse → theft signal
+    # One statement checks and marks it: UPDATE refresh_token SET used_at = :now WHERE id = :id AND used_at IS NULL.
+    # Reading used_at first and writing it after lets two requests at the same moment both get a pair.
+    if not await tokens.mark_used(row.id):           # no row updated: used before → theft signal
         await tokens.revoke_family(row.family_id)
         log_security("authn.token.reuse", family_id=row.family_id)
         raise InvalidToken()
-    await tokens.mark_used(row.id)
     return await issue_pair(user_id=row.user_id, family_id=row.family_id)
 ```
 
@@ -127,6 +128,7 @@ async def refresh(presented: str) -> TokenPair:
 - Logout that only clears the client and leaves the server session or refresh token valid
 - Long-lived access tokens (hours or days) with no revocation path
 - Refresh tokens that don't rotate, or are stored in plaintext
+- A refresh token's used mark read and written in two statements, or the family's revocation rolled back with the failed request
 - Missing `__Host-`/`Secure`/`HttpOnly`/`SameSite` on the session cookie
 
 ---
