@@ -1,7 +1,7 @@
 # Frontend: Folder Structure, Layering & Data/State
 
 Vite + React + TypeScript. Covers folder structure, component layering,
-routing (React Router v7 data mode), TanStack Query, Zod 4 + React Hook
+routing (React Router 8 data mode), TanStack Query, Zod 4 + React Hook
 Form, Zustand, and typing rules. For
 styling/motion/dnd-kit/tables see `frontend-ui-interaction.md`; for app
 shell/settings/testing/naming see `frontend-app-shell-and-quality.md`.
@@ -45,11 +45,12 @@ Strict Route → Container → Presentational split, no exceptions for small fea
 | **Container** | Calls TanStack Query hooks, Zustand selectors, handles loading/error states, passes plain props down | JSX-heavy markup instead of delegating; deep prop drilling instead of composition |
 | **Presentational** | Pure rendering from props, local UI state only (`useState` for a toggle) | Importing `useQuery`/`useMutation`/Zustand stores; fetching data |
 
-### Router: React Router v7, data mode
+### Router: React Router 8, data mode
 
 One router mode for every project: **data mode** — `createBrowserRouter` +
-`<RouterProvider>`, imported from `react-router` (v7 merged `react-router-dom`
-into it). Not declarative `<BrowserRouter>` mode (no `useBlocker`, no route
+`<RouterProvider>`. `RouterProvider` comes from `react-router/dom` and the rest
+from `react-router`; `react-router-dom` is gone. Version 8 needs React 19.2.7
+and Node 22.22. A project on v7 uses the same code and moves when it can. Not declarative `<BrowserRouter>` mode (no `useBlocker`, no route
 `ErrorBoundary`), and not framework mode (that's a full-stack setup; ours is a
 Vite SPA talking to a separate API).
 

@@ -138,7 +138,7 @@ treat "update the docs" as implicit in "the implementation is done."
 | Layer | Stack |
 |---|---|
 | Backend | Python (FastAPI, or Azure Functions), TypeScript (Hono), .NET (ASP.NET Core + EF Core), Go (Gin + sqlc + goose, PostgreSQL / SQL Server / SQLite) |
-| Frontend | Vite + React + TypeScript, Tailwind CSS v4, shadcn/ui, TanStack Query/Table, Axios, React Router v7 (data mode), React Hook Form + Zod 4, Zustand, Motion, dnd-kit, Sonner |
+| Frontend | Vite + React + TypeScript, Tailwind CSS v4, shadcn/ui, TanStack Query/Table, Axios, React Router 8 (data mode), React Hook Form + Zod 4, Zustand, Motion, dnd-kit, Sonner |
 | Mobile | Kotlin + Jetpack Compose (Android), ViewModel + StateFlow, Hilt, Retrofit/OkHttp + kotlinx.serialization, Android BLE |
 | Mobile (Flutter) | Flutter + Dart on Android and iOS, Riverpod 3 (riverpod_generator), go_router + go_router_builder, Dio + retrofit, freezed + json_serializable, drift, flutter_secure_storage, flutter_reactive_ble, pigeon, gen-l10n |
 | Desktop | C# WPF on .NET 10 (`net10.0-windows`), CommunityToolkit.Mvvm, Generic Host DI, MaterialDesignInXaml, typed `HttpClient` clients, EF Core (SQLite locally; direct PostgreSQL / SQL Server for internal tools), Serilog file logging, Velopack |

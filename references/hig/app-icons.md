@@ -3,7 +3,7 @@
 > Source: <https://developer.apple.com/design/human-interface-guidelines/app-icons>
 > Section: Foundations
 > Platforms covered: iOS, iPadOS, macOS (guidance specific to tvOS, visionOS, watchOS omitted)
-> Last change on Apple's site: 2026-06-08 (Refined guidance for Liquid Glass.)
+> Last change on Apple's site: 2026-10-28 (Added guidance for app icon format options.)
 
 A unique, memorable icon expresses your app’s or game’s purpose and personality and helps people recognize it at a glance.
 
@@ -13,7 +13,7 @@ Your app icon is a crucial aspect of your app’s or game’s branding and user 
 
 ## Layer design
 
-Although you can provide a flattened image for your icon, layers give you the most control over how your icon design is represented. A layered app icon comes together to produce a sense of depth and vitality. On each platform, the system applies visual effects that respond to the environment and people’s interactions.
+Although you can provide a nonlayered image for your icon (see [Icon formats](#icon-formats)), layers give you the most control over how your icon design is represented. A layered app icon comes together to produce a sense of depth and vitality. On each platform, the system applies visual effects that respond to the environment and people’s interactions.
 
 iOS, iPadOS, macOS, and watchOS app icons include a background layer and one or more foreground layers that coalesce to create dimensionality. These icons take on Liquid Glass attributes like specular highlights, refraction, and translucency. These effects automatically adapt with the size of your icon, apply consistently across platforms, and can appear differently between system versions.
 
@@ -32,6 +32,14 @@ For tvOS and visionOS app icons, you add your icon layers directly to an image s
 **Design a background that both stands out and emphasizes foreground content.** If you choose a gradient for your background layer, ensure that it responds well to system lighting effects. Icon Composer supports solid colors and gradients for background layers, making it unnecessary to import custom background images in most cases. If you do import a background layer, make sure it’s full-bleed and opaque.
 
 **Prefer vector graphics when bringing layers into Icon Composer.** Unlike raster images, vector graphics (such as SVG or PDF) scale gracefully and appear crisp at any size. Outline artwork and convert text to outline in your design. For mesh gradients and raster artwork, prefer PNG format because it’s a lossless image format.
+
+## Icon formats
+
+An iOS, iPadOS or macOS icon is either a layered Icon Composer file or a nonlayered bitmap such as a PNG (summary of Apple's October 28, 2026 update).
+
+- **Prefer Icon Composer.** It decides how Liquid Glass applies to each element and how colours change across the appearance variants.
+- **With a bitmap, the system splits the icon itself** into a foreground and a background layer, so that the dark and tinted variants work.
+- **That split gives Liquid Glass only to large, simple foreground shapes,** not to text or thin lines. If the result matters, supply the layers.
 
 ## Icon shape
 
@@ -99,6 +107,7 @@ App icons support the following color spaces:
 
 | Date | Changes |
 | --- | --- |
+| October 28, 2026 | Added guidance for app icon format options. |
 | June 8, 2026 | Refined guidance for Liquid Glass. |
 | June 9, 2025 | Updated guidance to reflect layered icons, consistency across platforms, and best practices for Liquid Glass. |
 | June 10, 2024 | Added guidance for creating dark and tinted app icon variants for iOS and iPadOS. |
