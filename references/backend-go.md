@@ -30,15 +30,16 @@ numbers.
 | `manager` naming convention | `manager.go` (guard methods `AssertX`) |
 | `repository.proxy` naming | `repository_proxy.go` |
 | `state-machine` naming | `state_machine.go` |
-| Middleware order | Registration order = execution order: `r.Use(...)` calls run top to bottom; `cors.New(...)` first; use `gin.New()`, never `gin.Default()` (its logger and recovery replace ours) |
+| Middleware order | Registration order = execution order: `r.Use(...)` calls run top to bottom; `SecurityHeaders`, then `cors.New(...)`; use `gin.New()`, never `gin.Default()` (its logger and recovery replace ours) |
 | Tests | `tests/<feature_name>/*_test.go` (external test packages using the exported API), `testing` + `httptest` through the real gateway |
 
 ```go
 // internal/gateway.go — registration order = execution order:
-// CORS → request context → recovery → auth → rate limit → idempotency → route
+// security headers → CORS → request context → recovery → auth → rate limit → idempotency → route
 func NewGateway(deps Deps) *gin.Engine {
     r := gin.New()                               // not gin.Default()
-    r.Use(cors.New(deps.CORS))                   // first: gin-contrib/cors sets headers before the rest run (API item 18)
+    r.Use(middleware.SecurityHeaders(securityHeaders)) // first, so replies the others write carry them too (§4, A02)
+    r.Use(cors.New(deps.CORS))                   // before the rest: gin-contrib/cors sets its headers before they run (API item 18)
     r.Use(middleware.RequestContext(deps.Log))   // request_id + http.request.completed
     r.Use(middleware.Recovery(deps.Log))         // panic → error.unhandled → 500 envelope
     r.Use(middleware.ErrorMapper())              // reads c.Errors once, renders the envelope
@@ -146,7 +147,7 @@ func FromContext(ctx context.Context) *slog.Logger {
 ```
 
 ```go
-// internal/core/http/middleware/request_context.go — first in the gateway chain after cors.New(...)
+// internal/core/http/middleware/request_context.go — in the gateway chain after SecurityHeaders and cors.New(...)
 const ErrorReasonKey = "error_reason" // set by ErrorMapper and Recovery, logged here
 
 var validRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
@@ -163,10 +164,10 @@ func RequestContext(root *slog.Logger) gin.HandlerFunc {
         start := time.Now()
         c.Next()
         route, status, level := c.FullPath(), c.Writer.Status(), slog.LevelInfo
-        switch route { // the template, e.g. /api/v1/orders/:id — never the raw URL
-        case "/health", "/ready":
-            return // probes excluded (backend-logging.md §1, rule 10)
-        case "":
+        if (route == "/health" || route == "/ready") && status < 400 {
+            return // probes excluded unless they fail (backend-logging.md §1, rule 10)
+        }
+        if route == "" { // otherwise the template, e.g. /api/v1/orders/:id — never the raw URL
             route = "unmatched"
         }
         fields := []any{"method", c.Request.Method, "route", route, "status", status,
@@ -191,7 +192,7 @@ log.Warn("payments.call.retry", "provider", "stripe", "attempt", attempt, "statu
 ```
 
 - **Don't:** `log.Info(fmt.Sprintf("captured %s", id))`, `fmt.Println`, or the stdlib `log` package. `go vet`'s `slog` analyzer catches mismatched key/value pairs — keep it on.
-- Errors are logged once, in the error-mapper/recovery middleware: `log.Error("error.unhandled", "error_type", fmt.Sprintf("%T", err), "err", err)`. Domain errors that map to 4xx are not logged as errors.
+- Errors are logged once, in the error-mapper/recovery middleware: `log.Error("error.unhandled", "error_type", fmt.Sprintf("%T", err), "err", err)`. Domain errors that map to 4xx are not logged as errors. For a driver error, found with `errors.As`, log `pgconn.PgError.Code` or `mssql.Error.Number` instead of `err`: SQL Server's message repeats the duplicate value, and PostgreSQL's can quote a value it couldn't parse.
 - The error mapper and Recovery also call `c.Set(middleware.ErrorReasonKey, reason)` with the value from `backend-logging.md` §4: the `error.code`, or for a 422 the field paths and error types. `r.NoRoute` reports its 404 through `c.Error` like any other, so it gets one too.
 - Use `gin.New()` (not `gin.Default()`) so Gin's own text logger never writes request lines; set `gin.SetMode(gin.ReleaseMode)` outside local.
 - sqlc/`database/sql` have no SQL logger by default; if you add one for local debugging, it's DEBUG only and never logs argument values outside local.
@@ -246,7 +247,7 @@ client := &http.Client{Timeout: 10 * time.Second,
 // Gin — release mode and no debug routes outside local
 if cfg.Env != "local" { gin.SetMode(gin.ReleaseMode) }
 r := gin.New()                                        // not gin.Default(): its Logger/Recovery aren't the house ones
-r.Use(middleware.SecurityHeaders(securityHeaders))    // values in security-topics.md §4
+r.Use(middleware.SecurityHeaders(securityHeaders))    // first; values in security-topics.md §4
 if cfg.Env == "local" {
     pprof.Register(r)                                 // gin-contrib/pprof, local only
     r.GET("/docs/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))

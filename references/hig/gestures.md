@@ -3,7 +3,7 @@
 > Source: <https://developer.apple.com/design/human-interface-guidelines/gestures>
 > Section: Inputs
 > Platforms covered: iOS, iPadOS, macOS (guidance specific to tvOS, visionOS, watchOS omitted)
-> Last change on Apple's site: 2024-09-09 (Added guidance for working with system overlays in visionOS and made organizational updates.)
+> Last change on Apple's site: 2026-10-28 (Added guidance for gestures and touch input in macOS.)
 
 A gesture is a physical motion that a person uses to directly affect an object in an app or game on their device.
 
@@ -55,7 +55,14 @@ In addition to the [standard gestures](#standard-gestures) supported in all plat
 
 ### Desktop (macOS)
 
-People primarily interact with macOS using a [keyboard](keyboards.md) and mouse. In addition, they can make [standard gestures](#standard-gestures) on a Magic Trackpad, Magic Mouse, or a [game controller](game-controls.md) that includes a touch surface.
+People mainly use a [keyboard](keyboards.md) and a [pointing device](pointing-devices.md) on a Mac. They can also make [standard gestures](#standard-gestures) on a Magic Trackpad, a Magic Mouse or a [game controller](game-controls.md) with a touch surface, and touch the screen directly on a Mac with a touch display or on an iPad connected with Sidecar. Touch is the secondary input (summary of Apple's October 28, 2026 update):
+
+- **Keep layout and control sizes the same** when you support touch. People switch inputs often, and the interface must not shift under them.
+- **Enlarge the tap target, not the control.** Standard framework controls already do this.
+- **Consider controls that expand.** Small or crowded controls can show a larger version while touched and for a moment after. Standard steppers, sliders and dials do so by themselves.
+- **Never make touch the only way** to reach something. The reverse holds too: give touch an equivalent for pointer-only actions, such as a drag with a modifier key or a menu shown on hover ([Pointing devices](pointing-devices.md)).
+- **Reuse gestures people know** from your iPhone, iPad or trackpad version, and check that they don't collide with the system's.
+- **Make custom gestures work on both the trackpad and the screen.**
 
 ## Specifications
 
@@ -79,6 +86,7 @@ For guidance on supporting additional gestures and button presses on specific in
 
 | Date | Changes |
 | --- | --- |
+| October 28, 2026 | Added guidance for gestures and touch input in macOS. |
 | September 9, 2024 | Added guidance for working with system overlays in visionOS and made organizational updates. |
 | September 15, 2023 | Updated specifications to include double tap in watchOS. |
 | June 21, 2023 | Changed page title from Touchscreen gestures and updated to include guidance for visionOS. |

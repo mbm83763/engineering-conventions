@@ -26,9 +26,9 @@ security events use those names and fields, and everything here builds on them.
 5. **JSON when deployed, readable locally.** Format and level come from config (`LOG_FORMAT=json|pretty`, `LOG_LEVEL`; `Logging:LogLevel` in .NET), never hardcoded per environment in code.
 6. **Request context is ambient.** The request-context middleware (§4) puts `request_id` into a context variable / async-local scope, so every log line in that request carries it without being passed by hand.
 7. **Log or throw, not both.** A layer that raises an exception doesn't also log it as an error — the error mapper is the one place exceptions are logged (§4). Otherwise one failure produces three ERROR lines.
-8. **Scrubbing happens in the pipeline**, not at call sites: the `ScrubFilter` (Python), pino `redact` (TS), `Microsoft.Extensions.Compliance.Redaction` (C#), or the slog `ReplaceAttr` scrubber (Go) is configured in the logging setup. The never-log list is `security-topics.md` §7.
+8. **Scrubbing happens in the pipeline**, not at call sites: the `ScrubFilter` (Python), pino `redact` (TS), `Microsoft.Extensions.Compliance.Redaction` (C#), or the slog `ReplaceAttr` scrubber (Go) is configured in the logging setup. The never-log list is `security-topics.md` §7. A database error's message is on it: the message and its parameters repeat the row (an email, a password hash), so log the type, SQLSTATE and stack only.
 9. **No bodies, no auth headers, no query strings with tokens.** Request and response bodies, `Authorization`, `Cookie`, and full URLs with query strings never go in logs. Log the route template and status instead.
-10. **Mind the volume.** No logging inside hot loops or per item in a batch — log one summary event with counts. Health and readiness probes are excluded from request logs. If request logs need sampling, errors and security events are never sampled.
+10. **Mind the volume.** No logging inside hot loops or per item in a batch — log one summary event with counts. Health and readiness probes are excluded from request logs while they answer normally; a probe that answers 4xx or 5xx is logged like any request, or nothing says why traffic stopped. If request logs need sampling, errors and security events are never sampled.
 
 ## 2. Fields
 
@@ -62,15 +62,15 @@ A client's bad input (400/404/422) is never an ERROR. The one request log line f
 | Layer | Logs | Never |
 |---|---|---|
 | **Startup** (`app/core/logging.*` + entry point) | One `app.started` (INFO) with `service`, `env`, `version` and a non-secret config summary | The whole settings object, unless secrets are masked types (`SecretStr`) |
-| **Request-context middleware** (`middleware/request-context.*`, first in the gateway chain after CORS) | Accept `X-Request-ID` if it matches `^[A-Za-z0-9._-]{1,64}$`, otherwise generate one. Bind it to the log context and echo it back in the `X-Request-ID` response header. On the way out, one `http.request.completed` with `method`, `route` (the full template, e.g. `/api/v1/orders/{id}`), `status`, `duration_ms`: INFO, WARNING for a 4xx and ERROR for a 5xx, which also carry `reason` (the envelope's `error.code`, or for a 422 the field paths and error types) | Headers, bodies, query strings, submitted values |
+| **Request-context middleware** (`middleware/request-context.*`, first in the gateway chain after security headers and CORS) | Accept `X-Request-ID` if it matches `^[A-Za-z0-9._-]{1,64}$`, otherwise generate one. Bind it to the log context and echo it back in the `X-Request-ID` response header. On the way out, one `http.request.completed` with `method`, `route` (the full template, e.g. `/api/v1/orders/{id}`), `status`, `duration_ms`: INFO, WARNING for a 4xx and ERROR for a 5xx, which also carry `reason` (the envelope's `error.code`, or for a 422 the field paths and error types, with `*` for a key the caller made up: an unknown field, a dictionary key that isn't a plain name) | Headers, bodies, query strings, submitted values |
 | **`manager`** (guards) | Guard rejections with a reason — security vocabulary where one applies (`authz.denied`), INFO otherwise | A log line for every guard that passed |
 | **`service`** | Business state changes, one event each (`order.payment.captured`), with ids and outcome. A log line isn't the durable business-event record; when the project tracks business events, see `product-analytics.md` §7 | Step-by-step narration ("starting", "calling repo") |
 | **`adapters/`** | Every outbound call: `<provider>.call.completed` / `.failed` with `operation`, `status`, `duration_ms`, `attempt`. Each retry is a WARNING. LLM calls add `model`, `input_tokens`, `output_tokens`, `finish_reason` | Prompt or completion content (unless masked, DEBUG, local only — `security-llm-agentic.md`), API keys, full upstream error bodies |
 | **`repository`** | Nothing at INFO. ORM SQL logging is DEBUG and local only | Parameter values (EF `EnableSensitiveDataLogging`, SQLAlchemy `echo`, Drizzle `logger`) outside local dev |
-| **`error-mapper`** | The only place exceptions are logged: 5xx as ERROR with the stack (`error.unhandled` for unmapped ones; in FastAPI those are caught in the request-context middleware); 4xx not logged as errors. In Hono, C# and Go it also leaves `reason` on the request for the request-context middleware to log; FastAPI's middleware and the Azure Functions decorator read it from the reply | The exception message on the wire (`security-topics.md` §6) |
+| **`error-mapper`** | The only place exceptions are logged: 5xx as ERROR with the stack (`error.unhandled` for unmapped ones; in FastAPI those are caught in the request-context middleware); 4xx not logged as errors. It also leaves `reason` on the request for the request-context middleware to log; only the Azure Functions decorator, which has no such place, reads it from the reply | The exception message on the wire (`security-topics.md` §6) |
 | **`events/` subscribers, `commands/`** | Start, completion and failure of each job/command with its id and `duration_ms`; the final failure after retries is an ERROR | The job's payload |
 
-Gateway order becomes: CORS → **request context** → auth → rate limit → idempotency → ETag → route (see `backend-architecture.md` item 13). CORS is outside request context so the replies request context writes itself (a 413, an unmapped 500) still carry CORS headers; a browser can't read a response without them.
+Gateway order becomes: security headers → CORS → **request context** → auth → rate limit → idempotency → ETag → route (see `backend-architecture.md` item 13). CORS is outside request context so the replies request context writes itself (a 413, an unmapped 500) still carry CORS headers; a browser can't read a response without them.
 
 ---
 
@@ -93,7 +93,7 @@ Each feature's tests assert the events that matter (business state changes, guar
 - Values interpolated into the message (`f"..."`, template literals, `$"..."`, `%s` for event data) instead of fields
 - Free-text messages instead of `<area>.<noun>.<verb/outcome>` event names; a renamed event with no changelog entry
 - camelCase or PascalCase field names (`requestId`, `OrderId`) where snake_case is the house form
-- No request-context middleware, it isn't first in the chain after CORS, or an incoming `X-Request-ID` accepted without validating the pattern
+- No request-context middleware, it isn't directly inside security headers and CORS, or an incoming `X-Request-ID` accepted without validating the pattern
 - A 4xx or 5xx `http.request.completed` at INFO when logs are exported at WARNING and up, or a `reason` carrying submitted values
 - A log line inside a request with no `request_id`
 - An exception logged as an error *and* re-raised (log-and-throw), or logged anywhere other than the error mapper

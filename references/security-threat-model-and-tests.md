@@ -133,9 +133,11 @@ the Environment Restrictions apply even to test databases.
 
 ```python
 # tests/security/test_route_auth_sweep.py
-from fastapi.routing import APIRoute, iter_route_contexts   # FastAPI 0.137.2 or later
+from fastapi.routing import APIRoute, APIWebSocketRoute, iter_route_contexts   # FastAPI 0.137.2 or later
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
-PUBLIC_ROUTES = {("GET", "/health")}
+PUBLIC_ROUTES = {("GET", "/health"), ("GET", "/ready")}
 DUMMY_ID = "00000000-0000-0000-0000-000000000000"
 
 # Not app.routes: it holds each include_router() as one entry, so it lists only the app's own
@@ -148,6 +150,7 @@ PROTECTED = sorted(
     for method in ctx.methods
     if (method, ctx.path) not in PUBLIC_ROUTES
 )
+SOCKETS = sorted(ctx.path for ctx in iter_route_contexts(app.routes) if isinstance(ctx.original_route, APIWebSocketRoute))
 
 def test_the_sweep_sees_included_routers():
     assert ("GET", "/api/v1/orders") in PROTECTED   # a route added through include_router(prefix=...)
@@ -156,6 +159,12 @@ def test_the_sweep_sees_included_routers():
 async def test_every_route_requires_auth(client, method, path):
     resp = await client.request(method, re.sub(r"\{[^}]+\}", DUMMY_ID, path))
     assert resp.status_code in {401, 403}
+
+@pytest.mark.parametrize("path", SOCKETS)   # no HTTP method, so the sweep above can't see them
+def test_every_websocket_refuses_the_handshake(path):
+    with pytest.raises(WebSocketDisconnect):   # raised only if the app closes before it accepts
+        with TestClient(app).websocket_connect(re.sub(r"\{[^}]+\}", DUMMY_ID, path)):
+            pass
 
 # tests/orders/test_security.py
 async def test_cannot_read_another_customers_order(client, make_user, make_order):

@@ -114,19 +114,23 @@ async def refresh(presented: str) -> TokenPair:
     row = await tokens.get_by_hash(sha256(presented))
     if row is None or row.expires_at < now():
         raise InvalidToken()
-    if row.used_at is not None:                      # reuse → theft signal
+    # One statement checks and marks it: UPDATE refresh_token SET used_at = :now WHERE id = :id AND used_at IS NULL.
+    # Reading used_at first and writing it after lets two requests at the same moment both get a pair.
+    if not await tokens.mark_used(row.id):           # no row updated: used before → theft signal
         await tokens.revoke_family(row.family_id)
         log_security("authn.token.reuse", family_id=row.family_id)
         raise InvalidToken()
-    await tokens.mark_used(row.id)
     return await issue_pair(user_id=row.user_id, family_id=row.family_id)
 ```
+
+`revoke_family` commits on its own: the `InvalidToken` raised after it would roll back a revocation in the request's transaction. Because a second use always revokes, a client must send one refresh at a time and share the result (`frontend-data-layer.md` §3, `mobile-flutter.md` §3); two tabs share it through a `navigator.locks` lock.
 
 **Flags:**
 - Session ID not rotated on login
 - Logout that only clears the client and leaves the server session or refresh token valid
 - Long-lived access tokens (hours or days) with no revocation path
 - Refresh tokens that don't rotate, or are stored in plaintext
+- A refresh token's used mark read and written in two statements, or the family's revocation rolled back with the failed request
 - Missing `__Host-`/`Secure`/`HttpOnly`/`SameSite` on the session cookie
 
 ---
@@ -134,7 +138,7 @@ async def refresh(presented: str) -> TokenPair:
 ## 3. File Uploads
 
 - **Allow-list types** by extension **and** content (magic bytes). Never trust the client's `Content-Type` or filename.
-- **Enforce size limits while streaming**, not after buffering the whole file. Also set a server-level body limit (`security-web-api.md` API4).
+- **Enforce size limits while streaming**, not after buffering the whole file. The server-level body limit (`security-web-api.md` API4) does that: give the upload route its own limit, a little above the file limit, because the default 1 MiB refuses the upload before the route runs.
 - **Rename on store:** generated ID as the storage key. Keep the original filename only as sanitized display metadata.
 - **Store outside the web root**, in private object storage. Serve through an authorized endpoint (A01) with `Content-Disposition: attachment`, the stored content type, and `X-Content-Type-Options: nosniff`.
 - **Images:** re-encode server-side, which strips metadata and polyglot payloads. Cap pixel count against decompression bombs (`PIL.Image.MAX_IMAGE_PIXELS`).
@@ -146,7 +150,7 @@ async def refresh(presented: str) -> TokenPair:
 MAX_BYTES = 5 * 1024 * 1024
 SIGNATURES = {"application/pdf": b"%PDF-", "image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff"}
 
-async def accept_upload(file: UploadFile) -> StoredFile:
+async def accept_upload(file: UploadFile) -> StoredFile:   # already on disk by now: the route's body limit capped it
     head = await file.read(8)
     content_type = next((ct for ct, sig in SIGNATURES.items() if head.startswith(sig)), None)
     if content_type is None:
@@ -181,7 +185,7 @@ for member in archive.infolist():
 
 ## 4. Security Headers & CSP
 
-**Baseline for every response** (set once in gateway middleware):
+**Baseline for every response** (set once in the outermost gateway middleware, so replies that another middleware writes, such as a 413, 429 or 500, carry them too):
 
 | Header | Value |
 |---|---|
@@ -343,15 +347,39 @@ def error_reason(code: str, details: list[dict] | None = None) -> str:
         return ".".join([*path[:-1], "*"] if detail["type"] == "extra_forbidden" else path)
     return "; ".join(f"{field(d)}: {d['type']}" for d in details or ())[:300] or code
 
+# app/core/http/error_response.py — FastAPI: every error reply is built here, in handlers and in middleware,
+# so each one is an envelope and leaves its `reason` for the request log
+from starlette.responses import JSONResponse
+from app.core.http.envelope import error_envelope, error_reason
+
+def error_response(scope, status_code: int, code: str, message: str, details: list[dict] | None = None, headers=None) -> JSONResponse:
+    state = scope["state"]
+    state["error_reason"] = error_reason(code, details)
+    return JSONResponse(error_envelope(code, message, state["request_id"], details), status_code=status_code, headers=headers)
+
 # app/core/http/error_mapper.py
+from starlette.exceptions import HTTPException as StarletteHTTPException   # also what FastAPI's HTTPException extends
+
+HTTP_ERRORS = {
+    400: ("bad_request", "Bad request."), 401: ("unauthenticated", "Authentication required."),
+    403: ("forbidden", "Not allowed."), 404: ("not_found", "Not found."),
+    405: ("method_not_allowed", "Method not allowed."), 413: ("payload_too_large", "Request body too large."),
+    415: ("unsupported_media_type", "Unsupported media type."), 429: ("rate_limited", "Too many requests."),
+}
+
+@app.exception_handler(StarletteHTTPException)   # an unknown path, a 405, and anything raised as HTTPException
+async def handle_http_exception(request: Request, exc: StarletteHTTPException):
+    code, message = HTTP_ERRORS.get(exc.status_code, (f"http_{exc.status_code}", "Request failed."))
+    return error_response(request.scope, exc.status_code, code, message, headers=exc.headers)   # not exc.detail: it's free text
+
 @app.exception_handler(AppError)
 async def handle_app_error(request: Request, exc: AppError):
-    return JSONResponse(error_envelope(exc.code, exc.public_message, request.state.request_id), status_code=exc.status_code)
+    return error_response(request.scope, exc.status_code, exc.code, exc.public_message)
 
 @app.exception_handler(RequestValidationError)
 async def handle_validation(request: Request, exc: RequestValidationError):
     details = [{"loc": e["loc"], "type": e["type"], "msg": e["msg"]} for e in exc.errors()]  # no "input"
-    return JSONResponse(error_envelope("validation_failed", "Invalid request.", request.state.request_id, details), status_code=422)
+    return error_response(request.scope, 422, "validation_failed", "Invalid request.", details)
 ```
 
 **Flags:**
@@ -394,12 +422,43 @@ Adapted from the OWASP Logging Vocabulary cheat sheet. Use these event names so 
 **Never log:** passwords, OTPs, tokens, session IDs (log a hash prefix if correlation is needed), full card/account numbers, CVV, national IDs, secrets, or unmasked prompts and model outputs containing personal data. Use the masking rule in the Environment Restrictions (`~/.claude/CLAUDE.md`). Enforce it with a scrubbing filter instead of relying on each call site:
 
 ```python
+import logging, traceback
+from collections.abc import Iterator
+
 SENSITIVE_KEYS = {"password", "otp", "token", "access_token", "refresh_token", "authorization", "card_number", "pan", "cvv", "secret"}
+
+# A database error's message repeats the row it failed on: SQLAlchemy's parameters, PostgreSQL's
+# "Key (email)=(…) already exists", SQL Server's "The duplicate key value is (…)".
+DATABASE_MODULES = {"sqlalchemy", "asyncpg", "psycopg", "pyodbc", "aioodbc", "sqlite3"}
+
+class RedactedError(Exception):
+    """Stands in for an exception whose message can't be logged: same type name, SQLSTATE and stack."""
+
+def _chain(exc: BaseException | None, seen: set[int]) -> Iterator[BaseException]:
+    """What caused the exception, the members of an ExceptionGroup, then the exception itself."""
+    if exc is None or id(exc) in seen:
+        return
+    seen.add(id(exc))
+    for other in (exc.__cause__, exc.__context__, *getattr(exc, "exceptions", ())):
+        yield from _chain(other, seen)
+    yield exc
+
+def _redact(errors: list[BaseException]) -> RedactedError | None:
+    redacted = None
+    for e in errors:   # every link, not only the database's: a wrapper's message often quotes the one below
+        sqlstate = getattr(e, "sqlstate", None)
+        link = RedactedError(f"{type(e).__module__}.{type(e).__qualname__}" + (f" (SQLSTATE {sqlstate})" if sqlstate else ""))
+        link.__cause__, redacted = redacted, link.with_traceback(e.__traceback__)
+    return redacted
 
 class ScrubFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         for key in SENSITIVE_KEYS & record.__dict__.keys():
             setattr(record, key, "***")
+        errors = list(_chain(record.exc_info[1], set())) if record.exc_info else []
+        if any(type(e).__module__.split(".")[0] in DATABASE_MODULES for e in errors):
+            redacted = _redact(errors)
+            record.exc_info, record.exc_text = (RedactedError, redacted, redacted.__traceback__), None
         return True
 ```
 
@@ -407,6 +466,7 @@ class ScrubFilter(logging.Filter):
 - Ad-hoc event names for security events instead of the vocabulary
 - A security event logged without `request_id`
 - No scrubbing filter or processor configured on the root logger/pipeline
+- A database exception logged with its message or bound parameters
 
 ---
 

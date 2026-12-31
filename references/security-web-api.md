@@ -34,6 +34,7 @@ Code samples are sketches of the *pattern*, not drop-in files — names like
 - **Function-level checks** are the scope guard in `manager.ts`'s guard chain (API item 17). Admin/back-office operations live under their own route group with their own scope, not behind a flag on a normal endpoint.
 - Return `404` (not `403`) for another caller's resource when existence itself is sensitive, so IDs can't be enumerated. "Not yours" and "doesn't exist" are the same exception.
 - Client-side route guards and hidden buttons are UX only; the server re-checks everything.
+- **WebSocket endpoints authenticate during the handshake**, before they accept, and check `Origin` against the CORS allow-list: browsers don't apply CORS to WebSockets, so any site can open one with the user's cookies.
 
 *Code per stack: A01 in the stack's file.*
 
@@ -277,13 +278,21 @@ modes. ASVS 5.0 V10 is the depth reference.
 ```python
 async def receive_webhook(request: Request) -> None:
     body = await request.body()  # raw bytes, not re-serialized JSON
-    ts, sig = request.headers["X-Timestamp"], request.headers["X-Signature"]
-    if abs(time.time() - int(ts)) > 300:
+    ts, sig = request.headers.get("X-Timestamp", ""), request.headers.get("X-Signature", "")
+    try:
+        age = abs(time.time() - int(ts))
+    except (ValueError, OverflowError):  # missing, not a number, or absurdly large
+        raise WebhookRejected("timestamp") from None
+    if age > 300:
         raise WebhookRejected("stale")
-    expected = hmac.new(settings.webhook_secret, f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
+    key = settings.webhook_secret.get_secret_value().encode()  # a SecretStr: hmac takes bytes
+    expected = hmac.new(key, f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected.encode(), sig.encode()):  # bytes: a non-ASCII str raises TypeError
         raise WebhookRejected("signature")
-    event = WebhookEvent.model_validate_json(body)
+    try:
+        event = WebhookEvent.model_validate_json(body)
+    except ValidationError:
+        raise WebhookRejected("payload") from None
     if not await deliveries.mark_seen(event.delivery_id):  # unique insert; False if already present
         return  # replay — acknowledge, don't reprocess
 ```
@@ -298,6 +307,7 @@ async def receive_webhook(request: Request) -> None:
 - A webhook handler that parses or acts on the payload before verifying the signature
 - Signature computed over re-serialized JSON instead of the raw body
 - No timestamp window or replay check
+- A missing or malformed signature or timestamp header that answers 500 instead of a rejection
 - Any unsafe deserializer reachable from input
 - A CDN `<script>` with no `integrity` attribute or no pinned version
 

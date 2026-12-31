@@ -119,13 +119,17 @@ interface ProductAnalytics {
 // Durable: written in the business transaction (outbox), delivered asynchronously.
 interface BusinessEvent {
   eventId: string;        // UUIDv7; consumers dedupe on this
-  caseId: string;
+  caseId?: string;        // wherever a case exists
   activityName: string;
   occurredAt: string;     // ISO 8601 UTC, server clock
   outcome?: string;
   actorType?: string;
+  actorId?: string;       // pseudonymous
   reasonCode?: string;
   correlationId?: string; // the house request_id
+  trafficClass: 'external' | 'internal' | 'test' | 'synthetic';  // required, so test traffic is never counted by default
+  sequence?: number;      // per-case tiebreaker when timestamps collide
+  sourceSystem?: string;  // when several systems emit
   schemaVersion: number;
   properties?: AnalyticsProperties;
 }

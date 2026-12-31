@@ -150,7 +150,7 @@ def with_request_context(template: str) -> Callable[[Route], Route]:
                 if status >= 400:
                     fields["reason"] = reason
                 level = logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
-                if template not in PROBES:   # backend-logging.md §1, rule 10
+                if template not in PROBES or status >= 400:   # backend-logging.md §1, rule 10
                     logger.log(level, "http.request.completed", extra=fields)
                 request_id_var.reset(token)
         return wrapper

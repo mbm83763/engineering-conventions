@@ -81,7 +81,7 @@ tests/
 
 - **The Generic Host is the composition root.** `App.xaml` has no `StartupUri`; `OnStartup` builds a host with `Host.CreateApplicationBuilder`, registers everything, starts it (which runs `ValidateOnStart`, §9) and shows the shell window from the container. The content root is `AppContext.BaseDirectory`, not the current directory, which is wherever a shortcut happened to start the app.
 - **Everything comes from the container:** windows, ViewModels, repositories, API clients, `TokenStore`, `TimeProvider`. No service locator calls outside `Core/Hosting` and `Core/Navigation`; no `new SomeService()` inside a ViewModel.
-- **Lifetimes:** the shell, navigation, session and API clients are singletons (the app has one user and one window tree). Page ViewModels are transient, so each navigation starts with fresh state. `DbContext`s are never held by a singleton (§5).
+- **Lifetimes:** the shell, navigation, session and `TokenStore` are singletons (the app has one user and one window tree). Page ViewModels are transient, so each navigation starts with fresh state. API clients (§4) and the repositories that use them are transient too, because that is how `AddHttpClient<T>` registers them. A singleton that takes one in its constructor keeps its handler for the life of the app and never sees a DNS change; it takes `IHttpClientFactory` instead and creates a client per call. `DbContext`s are never held by a singleton (§5).
 - **ViewModel-first navigation.** `NavigationService` holds the current page ViewModel; the shell's `ContentControl` binds to it, and `DataTemplate`s in `App.xaml` pick the View for each ViewModel type. Navigation arguments are IDs, never whole objects.
 - **Dialogs** go through an `IDialogService` built on the MaterialDesign `DialogHost`; the dialog content is a ViewModel with a `DataTemplate`, like a page. ViewModels never create a `Window` or call `MessageBox.Show`.
 - **Code-behind** holds view-only logic (focus, scrolling, animation hooks, a `PasswordBox` hand-off). Anything that decides, loads or saves lives in the ViewModel.
@@ -163,7 +163,7 @@ public sealed partial class NavigationService(IServiceProvider services) : Obser
 | **ViewModel** (`<Name>ViewModel`, `ObservableObject`) | Owns the screen's state, exposes commands, calls repositories, maps results and errors to state | `System.Windows.*` types, `Dispatcher`, `MessageBox`, creating windows, `HttpClient` or `DbContext` directly |
 | **Repository / service** | One source of truth per resource: API client or `DbContext`, maps DTO ↔ domain, maps envelope errors to domain errors | UI types, ViewModels, `Application.Current` |
 
-- **CommunityToolkit.Mvvm source generators:** `[ObservableProperty]` on a private field, `[RelayCommand]` on a method, `[NotifyCanExecuteChangedFor]` to keep buttons in step. Use the **field** form; the partial-property form needs `<LangVersion>preview</LangVersion>` (MVVMTK0041), and a preview compiler isn't a house setting.
+- **CommunityToolkit.Mvvm source generators:** `[ObservableProperty]` on a partial property, `[RelayCommand]` on a method, `[NotifyCanExecuteChangedFor]` to keep buttons in step. New code uses the **partial-property** form, which on .NET 10 (C# 14) with CommunityToolkit.Mvvm 8.4 or later compiles without `<LangVersion>preview</LangVersion>`; the field form is fine in existing code. A preview compiler isn't a house setting.
 - **One state property per screen** when the screen loads data: a small record hierarchy (`Loading`, `Loaded(items)`, `Empty`, `Failed(message)`) shown with a `ContentControl` and one `DataTemplate` per state type. Several flags (`IsLoading`, `HasError`, `Items`) that can contradict each other are a Flag.
 - **Every I/O command is async** (`[RelayCommand]` on a `Task` method, which generates an `IAsyncRelayCommand`). Concurrent runs stay off (the default), so a double click can't submit twice. Long or cancellable work takes a `CancellationToken` and sets `IncludeCancelCommand = true`.
 - **Never block the UI thread:** no `.Result`, `.Wait()` or `.GetAwaiter().GetResult()` on a task; no `async void` except event handlers. Blocking is the usual cause of a frozen window (`debugging.md` §5).
@@ -177,10 +177,10 @@ public sealed partial class NavigationService(IServiceProvider services) : Obser
 public sealed partial class OrderListViewModel(IOrderRepository orders) : ObservableObject, INavigatedTo
 {
     [ObservableProperty]
-    private string _query = "";
+    public partial string Query { get; set; } = "";
 
     [ObservableProperty]
-    private OrderListState _state = new OrderListState.Loading();
+    public partial OrderListState State { get; private set; } = new OrderListState.Loading();
 
     public Task OnNavigatedToAsync(object? argument) => SearchCommand.ExecuteAsync(null);
 
@@ -220,8 +220,8 @@ public abstract record OrderListState
 - **Typed clients** per feature (`OrdersApi`), registered with `AddHttpClient<OrdersApi>()` so `IHttpClientFactory` manages handlers and DNS refresh. Written by hand against the API's routes; no Refit and no generated client.
 - **Resilience and timeouts:** `AddStandardResilienceHandler()` (`Microsoft.Extensions.Http.Resilience`) with `AttemptTimeout` and `TotalRequestTimeout` set explicitly. Retries are turned off for unsafe methods (`Retry.DisableForUnsafeHttpMethods()`) unless the write carries an `Idempotency-Key` the API honours (API item 7).
 - **JSON:** `System.Text.Json` with `JsonSerializerDefaults.Web`. Unknown members are ignored on responses (the default), so new optional fields (API item 12) never break old app versions.
-- **The envelope is parsed once**, in `Core/Network`: one extension turns a response or an `HttpRequestException` into `ApiResult<T>.Success(data, meta)` or `ApiResult<T>.Failure(code, message)`. Repositories map `error.code` to domain errors; ViewModels never see status codes, exceptions from `HttpClient` or raw bodies. A timeout is a failure; a cancellation by the user is not.
-- **Auth:** an `AuthHandler : DelegatingHandler` adds `Authorization: Bearer <access>`. On a 401 it refreshes **once** behind a `SemaphoreSlim` (requests that arrive during the refresh wait for it and reuse the new token), retries the request once, and on refresh failure clears the session and sends the shell to login. Same contract as `mobile-flutter.md` §3.
+- **The envelope is parsed once**, in `Core/Network`: one extension turns a response, or any exception that sending or reading it can throw, into `ApiResult<T>.Success(data, meta)` or `ApiResult<T>.Failure(code, message)`. Repositories map `error.code` to domain errors; ViewModels never see status codes, exceptions from `HttpClient` or raw bodies. The resilience handler adds its own exceptions, all under Polly's `ExecutionRejectedException` (a timeout, an open circuit), and a proxy's or captive portal's HTML page with status 200 is a `JsonException`. A timeout is a failure; a cancellation by the user is not.
+- **Auth:** an `AuthHandler : DelegatingHandler` adds `Authorization: Bearer <access>`. On a 401 it asks the singleton session to refresh, which happens **once** behind the session's `SemaphoreSlim` (requests that arrive during the refresh wait for it and reuse the new token). The lock and the token can't live in the handler: it is transient, so every client has its own. It retries the request once, and on refresh failure clears the session and sends the shell to login. Same contract as `mobile-flutter.md` §3.
 - **No user-controlled base URLs.** The base URL comes from options (§9); a server response or a command-line argument never changes where requests go.
 
 ```csharp
@@ -233,6 +233,9 @@ public abstract record ApiResult<T>
 }
 
 // Core/Network/EnvelopeExtensions.cs — the only place that knows HTTP status codes and the error envelope
+using Polly;           // ExecutionRejectedException
+using Polly.Timeout;   // TimeoutRejectedException
+
 public static class EnvelopeExtensions
 {
     public static async Task<ApiResult<T>> SendForEnvelopeAsync<T>(
@@ -255,9 +258,17 @@ public static class EnvelopeExtensions
         {
             return new ApiResult<T>.Failure("network.unavailable", "Can't reach the server. Check your connection.");
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (Exception e) when (e is TimeoutRejectedException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
             return new ApiResult<T>.Failure("network.timeout", "The server took too long to answer.");
+        }
+        catch (ExecutionRejectedException)                       // the circuit is open: the last calls all failed
+        {
+            return new ApiResult<T>.Failure("network.unavailable", "Can't reach the server. Try again in a moment.");
+        }
+        catch (JsonException)
+        {
+            return new ApiResult<T>.Failure("response.malformed", "The server sent an unexpected response.");
         }
     }
 }
@@ -265,6 +276,8 @@ public static class EnvelopeExtensions
 
 ```csharp
 // Core/Hosting/NetworkRegistration.cs
+using Microsoft.Extensions.Http.Resilience;   // DisableForUnsafeHttpMethods
+
 services.AddTransient<AuthHandler>();
 services.AddHttpClient<OrdersApi>((sp, client) =>
         client.BaseAddress = sp.GetRequiredService<IOptions<ApiOptions>>().Value.BaseUrl)
@@ -464,7 +477,7 @@ always agree (`git-and-release.md` §6):
 | Layer | How |
 |---|---|
 | ViewModel | xUnit against fake repositories (hand-written, in the test project); call the command with `ExecuteAsync`, then assert the `State` sequence and `CanExecute`. No WPF, no dispatcher |
-| Envelope parsing / typed clients | A fake `HttpMessageHandler` returning real envelope JSON, including error envelopes, unknown fields, timeouts and 401-then-refresh, so `SendForEnvelopeAsync` and `AuthHandler` run for real |
+| Envelope parsing / typed clients | A fake `HttpMessageHandler` returning real envelope JSON, including error envelopes, unknown fields, an HTML page with status 200, timeouts and 401-then-refresh, so `SendForEnvelopeAsync` and `AuthHandler` run for real. Test through the registered client, resilience handler included: a slow server and an open circuit must come back as `Failure`, not as an exception |
 | Local data (§6) | SQLite in-memory (`DataSource=:memory:` with the connection held open) and `MigrateAsync`, so migrations are exercised too |
 | Direct-DB repositories (§5) | A **local** PostgreSQL or SQL Server only: Testcontainers or a local server, checked for tunnels per the Environment Restrictions. Include a test that a user role can't read or change another team's rows |
 | Crypto / token store | `TokenStore` round-trip and the corrupt-file path, in a temp folder |
@@ -532,8 +545,8 @@ OWASP Desktop App Security Top 10 (2021).
 - `.Result`, `.Wait()` or `.GetAwaiter().GetResult()` on the UI thread; `async void` outside an event handler; `ConfigureAwait(false)` in a ViewModel
 - Several contradictory state flags instead of one state property; a command without a cancel path for long work; concurrent executions turned on for a submit
 - `new` for services inside ViewModels; a service locator call outside `Core/Hosting` or `Core/Navigation`; `StartupUri` beside a Generic Host
-- Prism or ReactiveUI added beside CommunityToolkit.Mvvm; the partial-property `[ObservableProperty]` form with `LangVersion=preview`
-- Envelope parsing or status-code checks outside `Core/Network`; a refresh flow that isn't single-flight or retries forever; retries on unsafe methods without an `Idempotency-Key`
+- Prism or ReactiveUI added beside CommunityToolkit.Mvvm; `LangVersion=preview`
+- Envelope parsing or status-code checks outside `Core/Network`; a Polly or JSON exception that reaches a ViewModel; a refresh flow that isn't single-flight (a lock in the transient `AuthHandler`) or retries forever; a typed client held by a singleton; retries on unsafe methods without an `Idempotency-Key`
 - A shared-database connection from an app that isn't an internal tool; a database password in `appsettings.json`, the registry or code; a shared service account; `TrustServerCertificate=true` or `SSL Mode` weaker than `VerifyFull`; permissions enforced only by hiding UI
 - `Database.Migrate()`, `EnsureCreated()` or DDL at startup against a shared database; no schema check; a `DbContext` held by a window or singleton
 - Tokens in plain files, `Properties.Settings`, the registry or SQLite; any secret in the binary or `appsettings.json`

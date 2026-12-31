@@ -79,7 +79,7 @@ app/src/androidTest/          # Compose UI + instrumented tests
 - **One OkHttp client** (Singleton in `core/network`) with timeouts set explicitly (connect 10 s, read 20 s), the auth interceptor, and — in debug builds only — a logging interceptor with `Authorization`/`Cookie` redacted (§7).
 - **Retrofit + kotlinx.serialization** converter; `Json { ignoreUnknownKeys = true }` so new optional response fields (API item 12) never crash old app versions.
 - **The envelope is parsed once**, in `core/network`: a call adapter or a `safeApiCall {}` wrapper turns `{data, meta, error}` into `ApiResult.Success(data, meta)` / `ApiResult.Failure(code, message)`. Repositories map `error.code` to domain errors; screens never see HTTP status codes or raw bodies.
-- **Auth:** an interceptor adds `Authorization: Bearer <access>`; an OkHttp `Authenticator` handles 401 by refreshing **once** (single-flight, behind a `Mutex`), retries the request, and on refresh failure clears the session and routes to login.
+- **Auth:** an interceptor adds `Authorization: Bearer <access>`; an OkHttp `Authenticator` handles 401 by refreshing **once** (single-flight, behind a `Mutex`: inside it, first compare the failed request's token with the current one, and only refresh if they're the same), retries the request once, and on refresh failure clears the session and routes to login.
 - **Idempotent writes** send an `Idempotency-Key` header (a UUID generated per user action, reused on retry) wherever the API supports it (API item 7).
 - **No user-controlled base URLs.** The base URL comes from `AppConfig`; deep links or server responses never change where requests go.
 
@@ -89,21 +89,46 @@ app/src/androidTest/          # Compose UI + instrumented tests
 - **Access tokens may be held in memory**; only the refresh token needs to persist. Clear both on logout, on refresh failure, and when the server revokes the session.
 - **Device-bound keys** (when the app must prove it's the same device) are generated *in* the Keystore (`KeyGenParameterSpec`, `setIsStrongBoxBacked(true)` where available, falling back to TEE) and never exported. These keys are EC/RSA, which a quantum computer breaks. That's acceptable for a device-binding proof verified in real time, provided the server stores each key's algorithm and verifies from a config allow-list (`security-topics.md` §11). A per-install ID (`UUID.randomUUID()` stored in the encrypted store) is an identifier, not a secret.
 - **Nothing secret ships in the APK** — API keys, signing keys, shared secrets. An APK can be unpacked; R8 is not protection (`security-topics.md` §8).
-- **No sensitive data in** logs, screenshots of sensitive screens (`FLAG_SECURE` on screens showing credentials or reset codes), the clipboard (mark copied codes sensitive: `ClipDescription.EXTRA_IS_SENSITIVE`), notifications, or backups: `android:allowBackup="false"` or `dataExtractionRules` excluding the token store.
+- **No sensitive data in** logs, screenshots of sensitive screens (`FLAG_SECURE` on screens showing credentials or reset codes), the clipboard (mark copied codes sensitive: `ClipDescription.EXTRA_IS_SENSITIVE`), notifications, or backups and device transfers (below).
+- **Backups and transfers:** always set both `android:allowBackup="false"` and `android:dataExtractionRules`. On Android 12+ `allowBackup` alone doesn't stop the phone-to-phone transfer on some makers' devices. The rules exclude the keyset preferences and the token DataStore under `<cloud-backup>` **and** `<device-transfer>`.
 - **Biometric unlock** (if used) gates a Keystore key with `setUserAuthenticationRequired(true)`; a `BiometricPrompt` result alone, with no key behind it, is not authentication.
+
+```xml
+<!-- res/xml/data_extraction_rules.xml -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="token_keyset_prefs.xml" />
+        <exclude domain="file" path="datastore/tokens.preferences_pb" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="token_keyset_prefs.xml" />
+        <exclude domain="file" path="datastore/tokens.preferences_pb" />
+    </device-transfer>
+</data-extraction-rules>
+```
 
 ```kotlin
 // core/auth/TokenStore.kt — DataStore holds only ciphertext; the Tink keyset is wrapped by a Keystore key
-class TokenStore @Inject constructor(@ApplicationContext context: Context) {
+class TokenStore @Inject constructor(@ApplicationContext private val context: Context) {
     private val store = context.tokenDataStore                    // preferencesDataStore("tokens")
-    private val aead: Aead = run {
+    private val aead: Aead = try { openAead() } catch (e: GeneralSecurityException) { startOver() } catch (e: IOException) { startOver() }
+
+    private fun openAead(): Aead {
         AeadConfig.register()
-        AndroidKeysetManager.Builder()
-            .withSharedPref(context, "token_keyset", "token_keyset_prefs") // the encrypted keyset, not tokens
+        return AndroidKeysetManager.Builder()
+            .withSharedPref(context, "token_keyset", KEYSET_PREFS)         // the encrypted keyset, not tokens
             .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
-            .withMasterKeyUri("android-keystore://token_store_master")
+            .withMasterKeyUri("android-keystore://$MASTER_KEY")
             .build().keysetHandle
             .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
+    }
+
+    // build() throws when the keyset arrived without its Keystore key (a transfer, a restore), or the key was
+    // invalidated. Nothing can decrypt it any more: make new keys. The old token then fails to decrypt = logged out.
+    private fun startOver(): Aead {
+        context.deleteSharedPreferences(KEYSET_PREFS)
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(MASTER_KEY)
+        return openAead()
     }
 
     suspend fun saveRefreshToken(token: String) =
@@ -116,6 +141,8 @@ class TokenStore @Inject constructor(@ApplicationContext context: Context) {
     suspend fun clear() = store.edit { it.clear() }
 
     private companion object {
+        const val KEYSET_PREFS = "token_keyset_prefs"
+        const val MASTER_KEY = "token_store_master"
         val REFRESH = byteArrayPreferencesKey("refresh_token")
         val AAD = "refresh_token".encodeToByteArray()             // binds the ciphertext to its slot
     }
@@ -153,7 +180,7 @@ val pinner = CertificatePinner.Builder()
 
 ## 6. Bluetooth LE
 
-**Permissions.** Android 12+ (API 31): `BLUETOOTH_SCAN` with `android:usesPermissionFlags="neverForLocation"` (when the app doesn't derive location from scans) and `BLUETOOTH_CONNECT`. Android 11 and below: `ACCESS_FINE_LOCATION`, declared with `android:maxSdkVersion="30"`. **Beacon apps:** `neverForLocation` may stop the system from delivering some beacon advertisements (iBeacon-style formats are reported to be filtered). Test it with your own beacon's advertisement format. If the beacon is filtered, or the app does derive location from scans, drop the flag and keep the location permission on API 31+, with a prominent disclosure and the Play Data safety declaration. Write the decision and its reason in the README. Request at the moment of use with an explanation screen; handle "denied" and "don't ask again" with a path to Settings.
+**Permissions.** Android 12+ (API 31): `BLUETOOTH_SCAN` with `android:usesPermissionFlags="neverForLocation"` (when the app doesn't derive location from scans) and `BLUETOOTH_CONNECT`. Android 11 and below: `BLUETOOTH`, `BLUETOOTH_ADMIN` and `ACCESS_FINE_LOCATION`, each declared with `android:maxSdkVersion="30"`; without the first two, scanning and connecting throw a `SecurityException` there. **Beacon apps:** `neverForLocation` may stop the system from delivering some beacon advertisements (iBeacon-style formats are reported to be filtered). Test it with your own beacon's advertisement format. If the beacon is filtered, or the app does derive location from scans, drop the flag and keep the location permission on API 31+, with a prominent disclosure and the Play Data safety declaration. Write the decision and its reason in the README. Request at the moment of use with an explanation screen; handle "denied" and "don't ask again" with a path to Settings.
 
 **Scanning.**
 - Filter in the scanner, not in your callback: `ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE_UUID))`.
@@ -163,7 +190,8 @@ val pinner = CertificatePinner.Builder()
 **GATT.**
 - `connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)` — `autoConnect = false` for user-initiated connections.
 - **One GATT operation at a time.** Android silently drops an operation issued while another is pending. Put every operation (discover services, request MTU, write, read, enable notifications) through a single serialized queue that waits for the matching callback before issuing the next.
-- **Wrap callbacks as suspend functions with timeouts** (`withTimeout(5.seconds) { ... }`); a callback that never fires is a normal failure mode.
+- **Wrap callbacks as suspend functions with timeouts** (`withTimeoutOrNull(5.seconds) { ... } ?: throw GattException(...)`); a callback that never fires is a normal failure mode. Not `withTimeout`: its exception is a `CancellationException`, which coroutines treat as "cancelled", so the ViewModel's error handling never runs and the screen stays on "Connecting".
+- **A timed-out operation ends the connection.** Its callback can still arrive, and Android may still be busy with it, so the next operation would be dropped or would receive the wrong answer. Match every callback to the operation and characteristic that is waiting, and after a timeout close and reconnect.
 - **Notifications:** `setCharacteristicNotification(char, true)` **and** write `ENABLE_NOTIFICATION_VALUE` to the CCCD descriptor (`0x2902`); wait for `onDescriptorWrite` before writing the request that triggers the notification.
 - Use the API 33+ `writeCharacteristic(char, value, writeType)` / `onCharacteristicChanged(gatt, char, value)` overloads (with the deprecated ones behind a version check) — the old shared `characteristic.value` buffer is racy.
 - **Always clean up:** `disconnect()` then `close()` in a `finally`, on every path including timeouts and cancellation. Leaked `BluetoothGatt` objects exhaust the stack's client slots (status 133 on later connects).
@@ -172,29 +200,42 @@ val pinner = CertificatePinner.Builder()
 - Handle Bluetooth being off (`BluetoothAdapter.ACTION_REQUEST_ENABLE` via an `ActivityResult` launcher) and the adapter turning off mid-operation.
 
 ```kotlin
-// core/ble/GattQueue.kt — one operation in flight; each waits for its own callback, with a timeout
-class GattQueue {
-    private val mutex = Mutex()
-    @Volatile private var pending: CompletableDeferred<GattEvent>? = null
+// core/ble/GattQueue.kt — one queue per connection; one operation in flight, matched to its own callback
+enum class GattOp { DISCOVER, MTU, READ, WRITE, SUBSCRIBE }
+class GattEvent(val op: GattOp, val characteristic: UUID?, val status: Int, val value: ByteArray? = null)
 
-    suspend fun execute(op: String, start: () -> Boolean): GattEvent = mutex.withLock {
-        val done = CompletableDeferred<GattEvent>().also { pending = it }
+class GattQueue {
+    private class Pending(val op: GattOp, val characteristic: UUID?) { val done = CompletableDeferred<GattEvent>() }
+
+    private val mutex = Mutex()
+    @Volatile private var pending: Pending? = null
+    private var abandoned = false                 // guarded by mutex
+
+    suspend fun execute(op: GattOp, characteristic: UUID? = null, start: () -> Boolean): GattEvent = mutex.withLock {
+        val name = op.name.lowercase()
+        if (abandoned) throw GattException("gatt.$name.connection_abandoned")
+        val current = Pending(op, characteristic).also { pending = it }
+        var started = false
         try {
-            if (!start()) throw GattException("gatt.$op.not_started")   // stack busy or disconnected
-            withTimeout(5.seconds) { done.await() }.also {
-                if (it.status != BluetoothGatt.GATT_SUCCESS) throw GattException("gatt.$op.failed", it.status)
-            }
+            started = start()
+            if (!started) throw GattException("gatt.$name.not_started")   // stack busy or disconnected
+            val event = withTimeoutOrNull(5.seconds) { current.done.await() } ?: throw GattException("gatt.$name.timeout")
+            if (event.status != BluetoothGatt.GATT_SUCCESS) throw GattException("gatt.$name.failed", event.status)
+            event
         } finally {
             pending = null
+            if (started && !current.done.isCompleted) abandoned = true   // timed out or cancelled: its callback may still come
         }
     }
 
     // Called from every BluetoothGattCallback method (on the binder thread; just completes the deferred)
-    fun complete(event: GattEvent) { pending?.complete(event) }
+    fun complete(event: GattEvent) {
+        pending?.takeIf { it.op == event.op && it.characteristic == event.characteristic }?.done?.complete(event)
+    }
 }
 
 // usage (API 33+ overload; the old one behind a version check)
-queue.execute("challenge.write") {
+queue.execute(GattOp.WRITE, char.uuid) {
     gatt.writeCharacteristic(char, challenge, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) ==
         BluetoothStatusCodes.SUCCESS
 }
@@ -280,11 +321,12 @@ finally { gatt.disconnect(); gatt.close() }
 - `Dispatchers.IO` hard-coded instead of injected; `GlobalScope`
 - Envelope parsing or HTTP status checks outside `core/network`; screens showing raw error codes
 - A refresh flow without single-flight, or one that retries forever
+- `dataExtractionRules` missing, or without a `<device-transfer>` section; a token store that crashes the app when its keyset can't be decrypted
 - Tokens in plain `SharedPreferences`, files, or SQLite; new code on `EncryptedSharedPreferences`; any secret in `BuildConfig`, resources or code
 - `cleartextTrafficPermitted="true"` anywhere but the `src/debug` copy of the config; a trust-all `TrustManager`; a pin set with no backup pin
 - A `ConnectionSpec` limited to TLS 1.2 or a hand-picked cipher list; a bundled third-party PQ TLS provider
 - A component with `exported="true"` that doesn't need it, or one missing `android:exported`
-- BLE: issuing a GATT op before the previous callback; no timeout on a GATT call; `close()` missing on any path; treating advertisement data as proof; scanning with no filter or no stop; unbounded 133 retries
+- BLE: issuing a GATT op before the previous callback; no timeout on a GATT call; `withTimeout` around one (a timeout then looks like a cancellation); a callback that completes whatever operation is waiting; another operation on a connection where one timed out; `close()` missing on any path; treating advertisement data as proof; scanning with no filter or no stop; unbounded 133 retries
 - `BLUETOOTH_SCAN` without `neverForLocation` when location isn't derived and no beacon-filtering reason is documented; location permission requested on API 31+ for BLE alone
 - `Log.*`/`println` in features; logging tokens, nonces, signatures, bodies or PII; the OkHttp logging interceptor in release
 - R8 off or `isDebuggable = true` in release; a signing password in the repo

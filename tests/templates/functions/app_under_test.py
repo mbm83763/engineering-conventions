@@ -50,6 +50,8 @@ async def get_order(req: func.HttpRequest) -> func.HttpResponse:
 
 
 async def ok(req: func.HttpRequest) -> func.HttpResponse:
+    if "x-unready" in req.headers:
+        return to_error_response(AppError(503, "not_ready"))
     return json_response({"status": "ok"})
 
 
@@ -69,3 +71,4 @@ if __name__ == "__main__":
     call("case-crash", get_order, "9")
     call("case-health", with_request_context("/health")(ok))
     call("case-ready", with_request_context("/ready")(ok))
+    call("case-unready", with_request_context("/ready")(ok), headers={"X-Unready": "1"})
