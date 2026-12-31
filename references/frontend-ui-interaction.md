@@ -26,16 +26,22 @@ accessibility and performance see `frontend-ux.md`. For folder structure/data-la
 
 :root {
   --brand: oklch(0.55 0.2 262);
-  --success: oklch(0.63 0.17 150);
+  --brand-foreground: oklch(1 0 0);      /* text on it: contrast.mjs checks every X-foreground on X */
+  --success: oklch(0.53 0.14 150);
+  --success-foreground: oklch(1 0 0);
 }
 .dark {
   --brand: oklch(0.72 0.15 262);
+  --brand-foreground: oklch(0.17 0.02 262);
   --success: oklch(0.74 0.15 150);
+  --success-foreground: oklch(0.17 0.02 150);
 }
 
 @theme inline {
   --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
   --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
 }
 ```
 
@@ -49,7 +55,7 @@ accessibility and performance see `frontend-ux.md`. For folder structure/data-la
 | Line length      | Prose blocks capped with `max-w-prose` (~65 characters)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Monospace        | `font-mono` only for values people copy: user-facing IDs, hashes, commands, code. Never for labels, timestamps, metrics or decoration. A mono family counts toward the 2-family limit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Changing numbers | `tabular-nums` on any number that updates in place or sits in a column: timers, counters, prices, progress, and numeric table cells. Proportional digits make neighbours jitter. This replaces reaching for `font-mono`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Contrast         | ≥ **4.5:1** for normal text, ≥ **3:1** for large text (≥ 24px, or ≥ 18.66px bold), borders that identify a control (`--input`) and focus rings (`--ring`) (WCAG 1.4.3 / 1.4.11). The decorative `--border` on dividers and cards isn't held to 3:1. Checked for every foreground/background token pair in **both** light and `.dark` — `muted-foreground` on `muted`/`background` is the usual failure. **Proof:** `node <this skill>/scripts/contrast.mjs src/globals.css` prints every pair's ratio in both modes and exits 1 on a failure. Add `--pair success:background` for a semantic colour used as text. Stock shadcn neutral fails `muted-foreground` on `muted` (4.34:1) and `--input` (1.26:1), so fix those tokens when adopting it |
+| Contrast         | ≥ **4.5:1** for normal text, ≥ **3:1** for large text (≥ 24px, or ≥ 18.66px bold), borders that identify a control (`--input`) and focus rings (`--ring`) (WCAG 1.4.3 / 1.4.11). The decorative `--border` on dividers and cards isn't held to 3:1. Checked for every foreground/background token pair in **both** light and `.dark` — `muted-foreground` on `muted`/`background` is the usual failure. **Proof:** `node <this skill>/scripts/contrast.mjs src/globals.css` prints every pair's ratio in both modes, names the colour tokens no pair covers, and exits 1 on a failure or when it found nothing to check. Add `--pair success:background` for a semantic colour used as text. Stock shadcn neutral fails `muted-foreground` on `muted` (4.34:1) and `--input` (1.26:1), so fix those tokens when adopting it |
 
 ### Visual Direction
 
@@ -222,9 +228,10 @@ Tell: _does this list have a meaningful order after closing and reopening the ta
 
 ```ts
 const TableParamsSchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  sortBy: z.enum(["createdAt", "status", "total"]).default("createdAt"),
-  sortDir: z.enum(["asc", "desc"]).default("desc"),
+  // .catch, not .default: anyone can edit the URL, and ?page=abc should open page 1, not an error
+  page: z.coerce.number().int().min(1).catch(1),
+  sortBy: z.enum(["createdAt", "status", "total"]).catch("createdAt"),
+  sortDir: z.enum(["asc", "desc"]).catch("desc"),
   status: z.string().optional(),
 });
 

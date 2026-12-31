@@ -116,7 +116,7 @@ class RoomRoute extends GoRouteData with $RoomRoute {
 - **Platform HTTP stack:** set `dio.httpClientAdapter = NativeAdapter()` (`native_dio_adapter`: Cronet on Android, `URLSession` on iOS) so TLS comes from the OS (§5). Where Cronet isn't available the adapter falls back to Dart's `IOHttpClientAdapter`; that fallback must carry no certificate overrides either.
 - **`retrofit` clients** per feature (`@RestApi() abstract class OrdersApi`), written by hand against the API's routes. DTOs use `json_serializable`; unknown keys are ignored (the default — never set `disallowUnrecognizedKeys` on response DTOs), so new optional response fields (API item 12) never crash old app versions.
 - **The envelope is parsed once**, in `core/network`: a `safeApiCall` wrapper turns `{data, meta, error}` and `DioException`s into a `freezed` `ApiResult.success(data, meta)` / `ApiResult.failure(code, message)`. Repositories map `error.code` to domain errors; screens never see HTTP status codes, `DioException`s or raw bodies.
-- **Auth:** an interceptor adds `Authorization: Bearer <access>`. A **`QueuedInterceptor`** handles 401 by refreshing **once** (queued requests wait for that one refresh), retries the request, and on refresh failure clears the session and lets the router redirect to login.
+- **Auth:** an interceptor adds `Authorization: Bearer <access>`. A **`QueuedInterceptor`** handles 401 by refreshing **once**, retries the request once, and on refresh failure clears the session and lets the router redirect to login. The queue alone isn't enough: it hands over the waiting 401s one by one, and each would refresh again. So the interceptor first compares the token the request was sent with to the current one. Retry and refresh go through a second, plain Dio, because a 401 on the same Dio waits for the queue it is in and hangs.
 - **Idempotent writes** send an `Idempotency-Key` header (a UUID generated per user action, reused on retry) wherever the API supports it (API item 7).
 - **No user-controlled base URLs.** The base URL comes from `AppConfig`; deep links or server responses never change where requests go.
 
@@ -140,6 +140,38 @@ Future<ApiResult<T>> safeApiCall<T>(Future<Envelope<T>> Function() call) async {
 }
 ```
 
+```dart
+// core/network/auth_interceptor.dart
+class AuthInterceptor extends QueuedInterceptor {
+  AuthInterceptor(this._session, this._plain);
+  final Session _session;   // the access token in memory; refresh() uses _plain, and clears the session and returns false when it is over
+  final Dio _plain;         // same BaseOptions and httpClientAdapter, no interceptors
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    final token = _session.accessToken;
+    if (token != null) options.headers['Authorization'] = 'Bearer $token';
+    handler.next(options);
+  }
+
+  @override
+  Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
+    final options = err.requestOptions;
+    if (err.response?.statusCode != 401 || _session.accessToken == null) return handler.next(err);
+    try {
+      final isCurrent = options.headers['Authorization'] == 'Bearer ${_session.accessToken}';
+      if (isCurrent && !await _session.refresh()) return handler.next(err);
+      options.headers['Authorization'] = 'Bearer ${_session.accessToken}';
+      final body = options.data;
+      if (body is FormData) options.data = body.clone();       // an upload's streams can be read only once
+      handler.resolve(await _plain.fetch<dynamic>(options));
+    } on DioException catch (e) {
+      handler.next(e);                                          // the retry's own error, or a refresh that got no answer
+    }
+  }
+}
+```
+
 ## 4. Tokens and secret storage
 
 - **Tokens** (access + refresh) live in a `TokenStore` backed by **`flutter_secure_storage`**: on Android, AES-GCM data encrypted with a key wrapped by the Android Keystore (the package default since v10 — the `encryptedSharedPreferences` option is deprecated in v10 and removed in v11, so don't use it); on iOS, the Keychain with `KeychainAccessibility.first_unlock_this_device` and `synchronizable: false`, so tokens never sync to iCloud or restore onto another device.
@@ -147,7 +179,7 @@ Future<ApiResult<T>> safeApiCall<T>(Future<Envelope<T>> Function() call) async {
 - **Access tokens may be held in memory**; only the refresh token needs to persist. Clear both on logout, on refresh failure, and when the server revokes the session.
 - **Device-bound keys** (when the app must prove it's the same device) are generated in the Keystore / Secure Enclave on the native side, behind a `pigeon` API (§9), and never exported. The same EC/RSA caveats and the algorithm allow-list as `mobile-android.md` §4 apply (`security-topics.md` §11).
 - **Nothing secret ships in the app** — not in `--dart-define`, assets, `.env` files bundled as assets, or code. `--obfuscate` is not protection; a Flutter binary can be unpacked like an APK (`security-topics.md` §8).
-- **Backups:** on Android, follow `mobile-android.md` §4 (`allowBackup="false"` or `dataExtractionRules` excluding the secure-storage files — restored ciphertext can't be decrypted on a new device anyway). On iOS, the `ThisDeviceOnly` accessibility keeps Keychain items out of backups that restore elsewhere.
+- **Backups:** on Android, follow `mobile-android.md` §4: `allowBackup="false"` **and** `dataExtractionRules` that exclude the plugin's preference files under both `<cloud-backup>` and `<device-transfer>` (read their names from `shared_prefs/` on a debug build). Ciphertext that arrives without its key can't be decrypted, which `TokenStore` below treats as logged out. On iOS, the `ThisDeviceOnly` accessibility keeps Keychain items out of backups that restore elsewhere.
 - **No sensitive data in** logs, the clipboard, notifications, or screenshots: on screens showing credentials or reset codes, set `FLAG_SECURE` on Android and cover the content when the app goes `inactive` on iOS (the app-switcher snapshot), via a small `pigeon` API or a vetted plugin.
 - **Biometric unlock** (if used) gates a Keystore/Keychain key that requires user authentication. A `local_auth` `authenticate()` result alone, with no key behind it, is not authentication.
 
@@ -200,7 +232,7 @@ TokenStore tokenStore(Ref ref) => TokenStore(TokenStore.storage);
 **Package:** `flutter_reactive_ble` (BSD-3). Don't adopt `flutter_blue_plus` 2.x without a recorded licence decision: since 2.0 its licence requires a paid commercial licence for for-profit use. Everything BLE sits behind a `BleTransport` interface in `core/ble`, so the protocol code is testable (§10) and the package can be swapped.
 
 **Permissions.**
-- **Android:** the manifest rules of `mobile-android.md` §6 apply unchanged (`BLUETOOTH_SCAN` with or without `neverForLocation` per the beacon caveat, `BLUETOOTH_CONNECT`, legacy location with `maxSdkVersion="30"`), declared in `android/app/src/main/AndroidManifest.xml`.
+- **Android:** the manifest rules of `mobile-android.md` §6 apply unchanged (`BLUETOOTH_SCAN` with or without `neverForLocation` per the beacon caveat, `BLUETOOTH_CONNECT`, and `BLUETOOTH`, `BLUETOOTH_ADMIN` and location with `maxSdkVersion="30"`), declared in `android/app/src/main/AndroidManifest.xml`.
 - **iOS:** `NSBluetoothAlwaysUsageDescription` in `Info.plist`, worded for the user ("Used to find the room beacon when you check in"). Add the `bluetooth-central` background mode only if the app really scans in the background — and then the scan must filter by service UUID.
 - Request at the moment of use (`permission_handler`) with an explanation screen; handle "denied" and "permanently denied" with a path to Settings (`openAppSettings()`). Watch `statusStream` and handle Bluetooth being off or unauthorized.
 
@@ -210,7 +242,7 @@ TokenStore tokenStore(Ref ref) => TokenStore(TokenStore.storage);
 - **The iOS device ID is not a MAC address.** It's a per-app UUID that differs between phones; never send it to the server as a beacon identity. Identify beacons by what they advertise and prove it by challenge-response.
 
 **GATT.**
-- **One operation at a time, each with a timeout.** Route every operation (discover, MTU, read, write, subscribe) through one serialized queue in the transport; a callback that never completes is a normal failure mode.
+- **One operation at a time, each with a timeout.** Route every operation (discover, MTU, read, write, subscribe) through one serialized queue in the transport; a callback that never completes is a normal failure mode. `Future.timeout` stops the waiting, not the operation: the platform is still busy with it, so a timeout drops the connection and fails what is queued behind it.
 - **Connecting is a stream subscription.** `connectToDevice(id: ..., connectionTimeout: ...)` returns a stream of connection states; **cancelling that subscription is the disconnect.** Cancel it in a `finally`, on every path including timeouts, errors and the screen being disposed. A forgotten subscription leaks the connection (and, on Android, a GATT client slot — status 133 on later connects).
 - **Notifications:** `subscribeToCharacteristic(...)` before writing the request that triggers the notification; cancel the subscription with the connection.
 - Android status 133 / `GATT_ERROR`: a small bounded retry with backoff (e.g. 3 attempts), never an unbounded loop (`mobile-android.md` §6).
@@ -225,10 +257,16 @@ class ReactiveBleTransport implements BleTransport {
   Future<void> _tail = Future.value();                          // serializes operations
 
   Future<T> _op<T>(String name, Future<T> Function() run) {
-    final result = _tail.then((_) => run().timeout(
-          const Duration(seconds: 5),
-          onTimeout: () => throw BleException('ble.$name.timeout'),
-        ));
+    final connection = _connection;                             // an op queued before a reconnect must not run after it
+    final result = _tail.then((_) async {
+      if (connection == null || !identical(connection, _connection)) throw BleException('ble.$name.not_connected');
+      try {
+        return await run().timeout(const Duration(seconds: 5));
+      } on TimeoutException {
+        await disconnect();                                     // the platform is still busy with it
+        throw BleException('ble.$name.timeout');
+      }
+    });
     _tail = result.then((_) {}, onError: (_) {});               // the queue survives a failed op
     return result;
   }
@@ -252,8 +290,9 @@ class ReactiveBleTransport implements BleTransport {
 
   @override
   Future<void> disconnect() async {
-    await _connection?.cancel();                                // cancelling IS the disconnect
-    _connection = null;
+    final connection = _connection;
+    _connection = null;                                         // first, so queued ops fail instead of running
+    await connection?.cancel();                                 // cancelling IS the disconnect
   }
 }
 
@@ -388,11 +427,11 @@ Dart has no macros, so generation is part of the build. Each generator owns one 
 - `state` written after an `await` without a `ref.mounted` check; a `BuildContext` used after an `await` without `context.mounted`
 - get_it/injectable beside Riverpod; legacy `StateNotifierProvider`/`ChangeNotifierProvider` in new code
 - Envelope parsing or `DioException` handling outside `core/network`; screens showing raw error codes
-- A refresh flow that isn't single-flight (plain `Interceptor` instead of `QueuedInterceptor`), or one that retries forever
+- A refresh flow that isn't single-flight (plain `Interceptor`, or a `QueuedInterceptor` that refreshes without comparing tokens first), retries through the same Dio, or retries forever
 - Tokens in `shared_preferences`, drift, files or persisted state; the `encryptedSharedPreferences` option; iOS Keychain items that sync or aren't `ThisDeviceOnly`; any secret in `--dart-define`, assets or code
 - A `badCertificateCallback` returning `true`, a global `HttpOverrides`, `NSAllowsArbitraryLoads`, or an ATS exception outside the Debug configuration; a pin set with no backup pin
 - TLS versions or cipher suites restricted in code; a bundled third-party PQ TLS library
-- BLE: an operation issued before the previous one completed; no timeout on a BLE call; a connection subscription not cancelled on every path; treating advertisement data or the iOS device ID as proof or identity; scanning with no service filter or no stop; unbounded 133 retries; `flutter_blue_plus` 2.x with no recorded licence decision
+- BLE: an operation issued before the previous one completed; no timeout on a BLE call; the connection kept after one timed out; a connection subscription not cancelled on every path; treating advertisement data or the iOS device ID as proof or identity; scanning with no service filter or no stop; unbounded 133 retries; `flutter_blue_plus` 2.x with no recorded licence decision
 - `print`/`debugPrint` in features; logging tokens, nonces, signatures, bodies or PII; the Dio logging interceptor in release
 - Hand-written `MethodChannel` calls instead of `pigeon`; string asset paths instead of `flutter_gen`; hard-coded user-facing strings instead of `AppLocalizations`
 - Generated files not committed or out of date; a schema change without a `schemaVersion` bump, schema dump and migration test

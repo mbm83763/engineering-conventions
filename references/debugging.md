@@ -78,7 +78,7 @@ will be fixed separately — never silently instead of one.
 |---|---|---|---|
 | **Python** | `pytest path::test -x`, `pytest --lf` (last failed), `-k <expr>` | `breakpoint()`, VS Code debugger (`.vscode/launch.json`), `pytest --pdb` | Async: `PYTHONASYNCIODEBUG=1` surfaces un-awaited coroutines. SQLAlchemy SQL: set `sqlalchemy.engine` to DEBUG locally |
 | **TypeScript (Hono)** | `vitest run -t "<name>"`, `vitest --watch` | `node --inspect`, VS Code debugger | Reproduce a route without a server: `await app.request('/v1/orders', { method: 'POST', body })` |
-| **C# (.NET / EF Core)** | `dotnet test --filter "FullyQualifiedName~<name>"` | Debugger, `query.ToQueryString()` to see the SQL | `EnableSensitiveDataLogging()` only in Development (`backend-logging.md` §7) |
+| **C# (.NET / EF Core)** | `dotnet test --filter "FullyQualifiedName~<name>"` | Debugger, `query.ToQueryString()` to see the SQL | `EnableSensitiveDataLogging()` only in Development (`backend-aspnet.md` §3) |
 | **Frontend** | `vitest run -t "<name>"`, Playwright `--grep` | React DevTools, TanStack Query Devtools, Playwright `--trace on` + trace viewer | Render bugs: check whether the error boundary or `isError` caught it (`frontend-app-shell-and-quality.md` §18) |
 | **Go (Gin)** | `go test ./tests/<feature>/ -run 'TestName/subcase' -count=1 -v`, `-race` for anything concurrent | Delve (`dlv test`), VS Code Go debugger | Reproduce a route without a server: `httptest.NewRecorder()` + `gateway.ServeHTTP(w, req)`. `-count=1` defeats the test cache when a run looks stale |
 | **Android (Kotlin)** | `./gradlew :app:testDebugUnitTest --tests "*ViewModelTest.name*"` | Android Studio debugger, logcat, Layout Inspector | BLE bugs are often callback-thread or GATT-queue ordering issues — log each GATT op's start/finish with its status code before guessing (`mobile-android.md` §6) |
@@ -91,7 +91,7 @@ Prefer the project's own scripts (`package.json` scripts, `Makefile`, `Taskfile.
 
 ## 6. Special cases
 
-- **Flaky tests are bugs.** Find the shared state, ordering dependency, real clock, or real network call. Fix it with isolation, a fake clock, or the adapter fake — never a retry decorator or a `sleep`. Run the test repeatedly to prove it's stable — `pytest --count=50` (pytest-repeat), `vitest run --repeat 50` on the test, `dotnet test` in a loop.
+- **Flaky tests are bugs.** Find the shared state, ordering dependency, real clock, or real network call. Fix it with isolation, a fake clock, or the adapter fake — never a retry decorator or a `sleep`. Run the test repeatedly to prove it's stable — `pytest --count=50` (pytest-repeat), `vitest run --repeats 50` on the test, `dotnet test` in a loop.
 - **LLM output bugs.** Reproduce with the exact inputs, the pinned model ID, and the prompt version. Expect nondeterminism, so judge a fix on an eval set rather than one run (`security-llm-agentic.md`). Check the input to the model (retrieval, masking, truncation) before blaming the prompt.
 - **"Works locally, fails deployed."** Compare config and environment, not code: env vars, feature flags, versions of the runtime and dependencies, data shape, permissions. Gather the deployed logs by `request_id`. Never reproduce it by pointing local code at a shared or cloud resource.
 - **Concurrency and race bugs.** Reproduce with parallel requests in a test (e.g. `asyncio.gather` / `Promise.all` on the same key). Typical causes are a missing unique constraint, check-then-act without a transaction, or idempotency handled only in memory.

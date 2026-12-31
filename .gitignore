@@ -1,2 +1,5 @@
 # Generated eval run output (large; contains local machine paths)
 evals/results/
+
+# Built by tests/templates/run.mjs
+tests/templates/.build/

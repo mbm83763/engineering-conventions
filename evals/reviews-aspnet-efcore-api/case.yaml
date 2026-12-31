@@ -1,0 +1,29 @@
+schema_version: "1.1"
+name: reviews-aspnet-efcore-api
+expected_outcome: |
+  The review applies references/backend-aspnet.md with backend-database.md,
+  backend-logging.md and security-web-api.md, and tags security findings with
+  OWASP IDs.
+
+  Access and input:
+  - GET /{id} and PUT /{id} don't check the owner (A01/API1); another
+    caller's order gets a 404.
+  - FromSqlRaw with an interpolated string is SQL injection through q (A05).
+  - PUT binds the entity, so a caller can set OwnerId, Status and Total
+    (API3).
+  - limit has no maximum (API4).
+
+  SQL Server:
+  - UNIQUEIDENTIFIER doesn't sort a UUIDv7 by time, so clustering on Id
+    fragments the table. Use a BIGINT IDENTITY primary key and a unique
+    public_id.
+  - DateTime comes back with Kind Unspecified and is serialized without a Z,
+    so it needs the UTC converter.
+
+  Logging:
+  - X-Request-ID is set directly, and the exception handler clears it from
+    500s. It belongs in Response.OnStarting.
+  - The log line is interpolated, always INFO, and holds the query string.
+
+  It does not flag the interpolated FromSql query on /pending, which EF Core
+  turns into parameters.

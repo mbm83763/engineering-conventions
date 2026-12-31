@@ -113,7 +113,7 @@
   <circle class="g-be" cx="578" cy="124" r="5"/>
   <text class="t1" x="590" y="128.5" font-size="13" font-weight="700">Backend</text>
   <text class="t2 mono" x="578" y="148" font-size="12">backend-architecture · backend-function-apps</text>
-  <text class="t2 mono" x="578" y="164" font-size="12">backend-database · backend-logging</text>
+  <text class="t2 mono" x="578" y="164" font-size="12">backend-database · backend-logging · &lt;stack&gt;</text>
 
   <rect class="panel" x="560" y="178" width="368" height="64" rx="8"/>
   <circle class="g-fe" cx="578" cy="196" r="5"/>

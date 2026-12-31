@@ -32,7 +32,7 @@ full cross-cutting review checklist. For folder structure/data-layer see
 
 | Setting | Storage |
 |---|---|
-| Light/dark theme | `localStorage` + class on `<html>`, respects `prefers-color-scheme` as initial default, applied before hydration to avoid flash |
+| Light/dark theme | `localStorage` + class on `<html>`, respects `prefers-color-scheme` as initial default, applied before the first paint to avoid a flash: a small same-origin script in `<head>` (`<script src="/theme.js"></script>` from `public/`), because the CSP blocks inline scripts (`security-topics.md` §4) |
 | Color palette | Same persistence pattern; new palettes are additional CSS variable sets (styling section) |
 | Table row height (cozy/compact) | Persisted preference read by the shared `DataTable` shell — density variant via `cva`, not duplicated components |
 
@@ -70,58 +70,77 @@ Two different patterns depending on the action's reversibility/risk:
 
 | Action | Pattern |
 |---|---|
-| **Save** (create/plain edit, non-destructive) | **Sonner grace-period only** — no `AlertDialog`. Dirty-check gates the button (see Zod & RHF section in `frontend-data-layer.md`), then confirming fires a Sonner toast with a countdown (4–5s) and **Cancel**. Optimistic UI applies immediately |
+| **Save** (create/plain edit, non-destructive) | **Sent at once** — no `AlertDialog`, no countdown. Dirty-check gates the button (see Zod & RHF section in `frontend-data-layer.md`). For an edit, the success toast offers **Undo**, which saves the previous values again |
 | **Update** (edits to existing records with downstream impact) | `AlertDialog` **+** Sonner grace period (two-stage, see below) |
-| **Delete** | `AlertDialog` **+** Sonner grace period (two-stage, see below) |
+| **Delete** | `AlertDialog` **+** Sonner grace period (two-stage, see below). When the API can restore the record (soft delete), send it at once with **Undo** instead, as for Save: nothing is then waiting in the browser |
+
+A countdown never delays a Save: the user believes it is saved, and closing the page in those seconds would lose their work.
 
 **Two-stage pattern (Update / Delete):**
 
 1. **Confirmation** — `AlertDialog` asks for explicit intent before proceeding (shadcn `AlertDialog`, never browser `confirm()`)
-2. **Grace period** — on confirm, mutation does not fire immediately. A Sonner toast shows a countdown (4–5s) with **Cancel**. Optimistic UI applies immediately (e.g. row visually removed)
-3. **Commit** — countdown completes without cancel → mutation fires. Cancelled → toast dismisses, optimistic UI rolls back, mutation never sent
+2. **Grace period** — on confirm, mutation does not fire immediately. A Sonner toast stays up for 4–5 s with **Cancel**. Optimistic UI applies immediately (e.g. row visually removed)
+3. **Commit** — time runs out without cancel → mutation fires. Cancelled → toast dismisses, optimistic UI rolls back, mutation never sent. **Leaving commits too:** switching tab, closing the page or closing the toast sends the mutation at once, because the user has already confirmed it
 
-**Single-stage pattern (Save):** skip step 1, go straight to the Sonner countdown on click.
-
-One shared `useConfirmedAction` hook drives all three, with `dialog` as an optional stage:
+The shared `useConfirmedAction` hook drives both. The timer is its own, not the toast's: Sonner pauses a toast while it is hovered or the tab is hidden, and drops its callback when the page goes away.
 
 ```ts
-function useConfirmedAction() {
-  return function confirm({ dialogTitle, dialogDescription, toastLabel, seconds = 4, onConfirm, onCancel, skipDialog = false }: ConfirmedActionOptions) {
-    const startGracePeriod = () => {
-      const toastId = toast(toastLabel, {
-        duration: seconds * 1000,
-        action: { label: 'Cancel', onClick: () => { onCancel?.(); toast.dismiss(toastId); } },
-        onAutoClose: onConfirm,
-      });
-    };
+// lib/confirmedAction.ts
+const waiting = new Set<() => void>();
+const commitAll = () => [...waiting].forEach((commit) => commit());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') commitAll(); });
+window.addEventListener('pagehide', commitAll);
 
-    if (skipDialog) {
-      startGracePeriod(); // Save
-      return;
-    }
+export function startGracePeriod({ toastLabel, seconds = 4, onStart, onConfirm, onCancel }: GracePeriodOptions) {
+  const settle = (then?: () => void) => {
+    if (!waiting.delete(commit)) return;   // already committed or cancelled: exactly one of them runs
+    clearTimeout(timer);
+    toast.dismiss(id);
+    then?.();
+  };
+  const commit = () => settle(onConfirm);
+  waiting.add(commit);
+  onStart?.();                             // the optimistic change
+  const timer = setTimeout(commit, seconds * 1000);
+  const id = toast(toastLabel, {
+    duration: Infinity,
+    action: { label: 'Cancel', onClick: () => settle(onCancel) },
+    onDismiss: commit,                     // swiped away or closed
+  });
+}
 
-    openAlertDialog({ title: dialogTitle, description: dialogDescription, onConfirm: startGracePeriod }); // Update/Delete
+export function useConfirmedAction() {
+  return function confirm({ dialogTitle, dialogDescription, ...grace }: ConfirmedActionOptions) {
+    openAlertDialog({ title: dialogTitle, description: dialogDescription, onConfirm: () => startGracePeriod(grace) });
   };
 }
 ```
 
 ```ts
-// Save — Sonner only
-confirm({ toastLabel: 'Saving order...', skipDialog: true, onConfirm: () => saveOrder(data) });
+// Save — sent at once, undone by saving the previous values
+saveOrder.mutate(data, {
+  onSuccess: () => toast.success('Order saved', { action: { label: 'Undo', onClick: () => saveOrder.mutate(previous) } }),
+});
 
-// Delete — AlertDialog + Sonner
+// Delete — AlertDialog + grace period
 confirm({
   dialogTitle: 'Delete this order?',
-  dialogDescription: 'This action cannot be undone after the grace period.',
-  toastLabel: 'Deleting order...',
-  onConfirm: () => deleteOrder(id),
+  dialogDescription: 'You can cancel for a few seconds. After that it can\'t be undone.',
+  toastLabel: 'Deleting order…',
+  onStart: () => hideRow(id),
+  onCancel: () => showRow(id),
+  onConfirm: () => deleteOrder.mutate(id, { onError: () => showRow(id) }),
 });
 ```
+
+The request behind `onConfirm` must outlive the page: `apiClient.delete(url, { adapter: 'fetch', fetchOptions: { keepalive: true } })` (axios's default adapter is cancelled on unload; a keepalive body is limited to 64 KiB). The access token must already be in memory by then, since nothing asynchronous finishes in a page that is closing.
 
 **Flags:**
 - `AlertDialog` used before a plain Save (adds friction to a non-destructive action)
 - Update/Delete mutation firing straight from `AlertDialog` confirm, skipping the Sonner grace period
 - Sonner countdown used on Update/Delete without the preceding `AlertDialog`
+- A Save held back by a countdown, or a grace period timed by the toast (`onAutoClose`), which loses the mutation when the page closes
+- A confirmed mutation that isn't sent when the tab is hidden or closed, or sent without `keepalive`
 - Countdown/dialog logic duplicated per feature instead of the shared hook
 - Optimistic UI applied only after countdown completes instead of at confirm-time
 - Missing rollback on cancel
@@ -196,6 +215,7 @@ Query-level `isError` (see TanStack Query section in `frontend-data-layer.md`) h
 Supported range: **tablet to full-size monitor**. Mobile viewport support is explicitly out of scope — no mobile-first breakpoints, no mobile nav drawer/hamburger pattern, no touch-specific interaction fallbacks.
 
 - Sidebar (section 11) stays persistent/visible at all supported widths — no collapse-to-icon-only or off-canvas sheet behavior is required by default
+- **Zoom still gets there.** At 400% zoom a 1280 px window is 320 CSS px wide, and WCAG 2.2 AA (1.4.10) wants that usable (`frontend-ux.md` §27). Below `md` the layout is therefore plain, not designed: one column, the sidebar unpinned and stacked above the content, nothing wider than the window except a table inside its own scroll box
 - Tailwind breakpoints used: `md:` and up as the practical floor; `sm:`/base mobile styles aren't a design target and shouldn't be built out speculatively
 - If a project later needs mobile support, that's a scope change requiring explicit sign-off — not something to build "just in case" by default
 
