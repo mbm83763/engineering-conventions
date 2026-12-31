@@ -1,0 +1,48 @@
+name: Checks
+
+# references: the skill's own cross-references and script tests, on every pull request.
+# templates:  runs the request-log code printed in each backend stack file against the newest
+#             framework versions, so a release that breaks it shows up here. The weekly run
+#             catches that even when nobody is changing the skill.
+
+on:
+  pull_request:
+  schedule:
+    - cron: '17 6 * * 1' # Mondays, 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  references:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node scripts/check-refs.mjs
+      - run: node --test scripts/*.test.mjs
+
+  templates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [fastapi, hono, aspnet, go]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Node, Go and the .NET 10 SDK are already on the runner; uv isn't.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: matrix.stack == 'fastapi'
+        with:
+          enable-cache: false
+      - run: node tests/templates/run.mjs ${{ matrix.stack }}

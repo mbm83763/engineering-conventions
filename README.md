@@ -91,6 +91,7 @@ references/                 one file per area; loaded only when the task needs i
 templates/tracking-plan.md  the tracking plan a project copies to docs/tracking-plan.md
 templates/worst-case-data.md values that break UI, copied into web and Flutter test fixtures
 scripts/                    check-refs.mjs, contrast.mjs (+ tests)
+tests/templates/            runs the backend stack files' request-log code on the newest framework versions
 evals/                      behaviour cases and trigger queries
 docs/images/                the illustrations in this README
 ```
@@ -111,6 +112,10 @@ All are Node with no dependencies.
 | `scripts/contrast.mjs <globals.css>` | WCAG contrast for every Tailwind/shadcn token pair, light and dark. Run from a project; read-only                                                                                       |
 
 Tests: `node --test scripts/*.test.mjs`.
+
+`node tests/templates/run.mjs <fastapi|hono|aspnet|go>` copies the logging setup and request middleware out of a backend stack file, runs them in a small app on the newest framework versions, and checks that every stack writes the same log lines. It downloads packages and writes only to `tests/templates/.build/`.
+
+The **Checks** workflow runs all of this on every pull request and every Monday.
 
 ## Evals
 
@@ -155,5 +160,5 @@ The four cost $11.86 together. The Android baseline lost a point both times for 
 1. Change the reference file that owns the topic, and add a **Flags** line if reviewers should catch the problem.
 2. If the change adds a new area, add a routing line in `SKILL.md`.
 3. Add or update an eval case: copy a folder in `evals/`, change the prompt, and write one checkable statement per grader file.
-4. Run `node scripts/check-refs.mjs` and `node --test scripts/*.test.mjs`; both must pass. Cite another file's section as `file.md` §N, with the full file name, never a shortened one.
+4. Run `node scripts/check-refs.mjs` and `node --test scripts/*.test.mjs`; both must pass. After changing a backend stack file's logging code, also run `node tests/templates/run.mjs <stack>`. Cite another file's section as `file.md` §N, with the full file name, never a shortened one.
 5. Open a pull request. Never commit straight to `main`; the formats are in `references/git-and-release.md`.

@@ -314,17 +314,18 @@ async def test_saved_event_has_correlation_id(caplog, service):  # pytest-asynci
     assert record.correlation_id == "abc-123"
 
 @pytest.fixture
-def real_logging(capsys):   # the scrubber sits on our own handler, so configure it and read what it writes
+def restore_root_logger():   # configure_logging replaces the root handlers
     root = logging.getLogger()
     handlers, level = root.handlers[:], root.level
-    configure_logging(level="INFO", log_format="json", service="svc", env="test", version="1.0.0")
-    yield lambda: capsys.readouterr().err
+    yield
     root.handlers[:] = handlers
     root.setLevel(level)
 
-def test_password_is_scrubbed(real_logging):   # not caplog: caplog.text leaves out extra fields, so it can't fail
+def test_password_is_scrubbed(capsys, restore_root_logger):
+    # Read what the configured handler writes. caplog.text leaves out extra fields, so a test on it can't fail.
+    configure_logging(level="INFO", log_format="json", service="svc", env="test", version="1.0.0")
     logging.getLogger("x").warning("authn.login.failure", extra={"password": "hunter2"})
-    line = real_logging()
+    line = capsys.readouterr().err
     assert '"password": "***"' in line and "hunter2" not in line
 
 # Application Insights export (§3.2): the distro replaced by an in-memory pipeline, so nothing is sent
