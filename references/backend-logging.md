@@ -70,7 +70,7 @@ A client's bad input (400/404/422) is never an ERROR. The one request log line f
 | **`service`** | Business state changes, one event each (`order.payment.captured`), with ids and outcome. A log line isn't the durable business-event record; when the project tracks business events, see `product-analytics.md` §7 | Step-by-step narration ("starting", "calling repo") |
 | **`adapters/`** | Every outbound call: `<provider>.call.completed` / `.failed` with `operation`, `status`, `duration_ms`, `attempt`. Each retry is a WARNING. LLM calls add `model`, `input_tokens`, `output_tokens`, `finish_reason` | Prompt or completion content (unless masked, DEBUG, local only — `security-llm-agentic.md`), API keys, full upstream error bodies |
 | **`repository`** | Nothing at INFO. ORM SQL logging is DEBUG and local only | Parameter values (EF `EnableSensitiveDataLogging`, SQLAlchemy `echo`, Drizzle `logger`) outside local dev |
-| **`error-mapper`** | The only place exceptions are logged: 5xx as ERROR with the stack (`error.unhandled` for unmapped ones; in FastAPI those are caught in the request-context middleware, §5); 4xx not logged as errors | The exception message on the wire (`security-topics.md` §6) |
+| **`error-mapper`** | The only place exceptions are logged: 5xx as ERROR with the stack (`error.unhandled` for unmapped ones; in FastAPI those are caught in the request-context middleware, §5); 4xx not logged as errors. In Hono, C# and Go it also leaves `reason` on the request for the request-context middleware to log (§6–8); FastAPI's middleware reads it from the reply | The exception message on the wire (`security-topics.md` §6) |
 | **`events/` subscribers, `commands/`** | Start, completion and failure of each job/command with its id and `duration_ms`; the final failure after retries is an ERROR | The job's payload |
 
 Gateway order becomes: CORS → **request context** → auth → rate limit → idempotency → ETag → route (see `backend-architecture.md` item 13). CORS is outside request context so the replies request context writes itself (a 413, an unmapped 500) still carry CORS headers; a browser can't read a response without them.
@@ -347,19 +347,33 @@ export const withLogger = <T>(logger: Logger, fn: () => Promise<T>) => store.run
 ```ts
 // app/core/http/middleware/request-context.middleware.ts
 import type { MiddlewareHandler } from 'hono';
+import { routePath } from 'hono/route';   // Hono 5 removed c.req.routePath
 import { rootLogger, withLogger } from '../../logging';
+
+declare module 'hono' {
+  interface ContextVariableMap { errorReason?: string }   // set by the error mapper, logged here
+}
+const PROBES = new Set(['/health', '/ready']);
 
 export const requestContext = (): MiddlewareHandler => async (c, next) => {
   const logger = rootLogger.child({ request_id: c.get('requestId') });
   const start = performance.now();
   await withLogger(logger, async () => {
+    let status = 500;
     try {
       await next();
+      status = c.res.status;
     } finally {
-      logger.info(
-        { method: c.req.method, route: c.req.routePath, status: c.res.status, duration_ms: Math.round(performance.now() - start) },
-        'http.request.completed',
-      );
+      const matched = routePath(c, -1);   // the handler's template; a wildcard means only middleware matched
+      const route = matched.endsWith('*') ? 'unmatched' : matched;
+      if (!PROBES.has(route)) {
+        const level = status >= 500 ? 'error' : status >= 400 ? 'warn' : 'info';
+        logger[level](
+          { method: c.req.method, route, status, duration_ms: Math.round(performance.now() - start),
+            reason: status >= 400 ? c.get('errorReason') : undefined },   // pino drops undefined fields
+          'http.request.completed',
+        );
+      }
     }
   });
 };
@@ -379,6 +393,7 @@ log().warn({ provider: 'stripe', attempt, status, duration_ms }, 'payments.call.
 
 - **Don't:** `` log().info(`captured ${order.id}`) `` or `console.log(...)`.
 - Errors are logged once, in `app.onError` (the error mapper), as `log().error({ err, error_type: err.name }, 'error.unhandled')`. Pino serialises `err` with its stack.
+- `app.onError` and `app.notFound` also call `c.set('errorReason', reason)` with the value from §4: the `error.code`, or for a 422 the field paths and error types.
 - Drizzle: `drizzle(client, { logger: config.env === 'local' })`.
 - **Cloudflare Workers:** no pino. Use a small `log()` wrapper in `app/core/logging.ts` that writes `console.log(JSON.stringify({ ts, level, event, ...fields }))`, with the same redaction list applied before stringifying. Workers Logs indexes JSON fields.
 
@@ -422,6 +437,8 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 // app/Core/Http/Middleware/RequestContextMiddleware.cs — first in the pipeline
 public sealed partial class RequestContextMiddleware(RequestDelegate next, ILogger<RequestContextMiddleware> logger)
 {
+    public const string ErrorReasonKey = "error_reason";   // HttpContext.Items: set by the exception handler, logged here
+
     [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]
     private static partial Regex AllowedRequestId();
 
@@ -430,7 +447,11 @@ public sealed partial class RequestContextMiddleware(RequestDelegate next, ILogg
         var incoming = context.Request.Headers["X-Request-ID"].ToString();
         var requestId = AllowedRequestId().IsMatch(incoming) ? incoming : Guid.NewGuid().ToString("N");
         context.TraceIdentifier = requestId;
-        context.Response.Headers["X-Request-ID"] = requestId;
+        context.Response.OnStarting(() =>   // not set directly: the exception handler clears the headers before it writes a 500
+        {
+            context.Response.Headers["X-Request-ID"] = requestId;
+            return Task.CompletedTask;
+        });
 
         using var scope = logger.BeginScope(new Dictionary<string, object> { ["request_id"] = requestId });
         var start = Stopwatch.GetTimestamp();
@@ -442,8 +463,16 @@ public sealed partial class RequestContextMiddleware(RequestDelegate next, ILogg
         }
         finally
         {
-            var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "unmatched";
-            Log.RequestCompleted(logger, context.Request.Method, route, status, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            // The exception handler replaces the endpoint and keeps the original one on its feature.
+            var endpoint = context.Features.Get<IExceptionHandlerFeature>()?.Endpoint ?? context.GetEndpoint();
+            var route = (endpoint as RouteEndpoint)?.RoutePattern.RawText ?? "unmatched";
+            if (route is not ("/health" or "/ready"))
+            {
+                var level = status >= 500 ? LogLevel.Error : status >= 400 ? LogLevel.Warning : LogLevel.Information;
+                var reason = status >= 400 ? context.Items[ErrorReasonKey] as string : null;
+                Log.RequestCompleted(logger, level, context.Request.Method, route, status,
+                    Stopwatch.GetElapsedTime(start).TotalMilliseconds, reason);
+            }
         }
     }
 }
@@ -457,9 +486,10 @@ public sealed partial class RequestContextMiddleware(RequestDelegate next, ILogg
 // Event definitions — one static partial class per feature (e.g. Features/Orders/OrderLog.cs)
 public static partial class Log
 {
-    [LoggerMessage(EventId = 1000, EventName = "http.request.completed", Level = LogLevel.Information,
-        Message = "http.request.completed {method} {route} {status} {duration_ms}")]
-    public static partial void RequestCompleted(ILogger logger, string method, string route, int status, double duration_ms);
+    [LoggerMessage(EventId = 1000, EventName = "http.request.completed",   // no Level: the caller passes it
+        Message = "http.request.completed {method} {route} {status} {duration_ms} {reason}")]
+    public static partial void RequestCompleted(ILogger logger, LogLevel level, string method, string route, int status,
+        double duration_ms, string? reason);
 }
 
 public static partial class OrderLog
@@ -473,6 +503,7 @@ public static partial class OrderLog
 - Scopes are ambient (async-local) and shared across every `ILogger` from the same factory, so `request_id` appears on all lines in the request.
 - **Don't:** `logger.LogInformation($"Captured {order.Id}")` (interpolation loses the structure — CA2254), or `logger.LogError(ex.Message)`.
 - Exceptions are logged once, in the exception handler: `logger.LogError(ex, "error.unhandled {error_type}", ex.GetType().Name)`, with the exception as the first argument.
+- The exception handler also sets `context.Items[RequestContextMiddleware.ErrorReasonKey]` to the value from §4: the `error.code`, or for a 422 the field paths and error types. Replies the framework writes itself (401, 403, 404, 429) never reach that handler, so set it where their envelope is rendered (`UseStatusCodePages`, the rate limiter's `OnRejected`).
 - If you use the built-in `AddHttpLogging` instead of the middleware's completed event, restrict `LoggingFields` to `RequestMethod | RequestPath | ResponseStatusCode | Duration`. Never headers or bodies.
 
 ## 8. Go (Gin)
@@ -528,6 +559,8 @@ func FromContext(ctx context.Context) *slog.Logger {
 
 ```go
 // internal/core/http/middleware/request_context.go — first in the gateway chain after cors.New(...)
+const ErrorReasonKey = "error_reason" // set by ErrorMapper and Recovery, logged here
+
 var validRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 func RequestContext(root *slog.Logger) gin.HandlerFunc {
@@ -541,14 +574,23 @@ func RequestContext(root *slog.Logger) gin.HandlerFunc {
         c.Request = c.Request.WithContext(logging.WithLogger(c.Request.Context(), l))
         start := time.Now()
         c.Next()
-        if c.FullPath() == "/healthz" {
+        route, status, level := c.FullPath(), c.Writer.Status(), slog.LevelInfo
+        switch route { // the template, e.g. /api/v1/orders/:id — never the raw URL
+        case "/health", "/ready":
             return // probes excluded (§1 rule 10)
+        case "":
+            route = "unmatched"
         }
-        l.Info("http.request.completed",
-            "method", c.Request.Method,
-            "route", c.FullPath(), // the template, e.g. /api/v1/orders/:id — never the raw URL
-            "status", c.Writer.Status(),
-            "duration_ms", time.Since(start).Milliseconds())
+        fields := []any{"method", c.Request.Method, "route", route, "status", status,
+            "duration_ms", time.Since(start).Milliseconds()}
+        if status >= 400 {
+            level = slog.LevelWarn
+            fields = append(fields, "reason", c.GetString(ErrorReasonKey))
+        }
+        if status >= 500 {
+            level = slog.LevelError
+        }
+        l.Log(c.Request.Context(), level, "http.request.completed", fields...)
     }
 }
 ```
@@ -562,6 +604,7 @@ log.Warn("payments.call.retry", "provider", "stripe", "attempt", attempt, "statu
 
 - **Don't:** `log.Info(fmt.Sprintf("captured %s", id))`, `fmt.Println`, or the stdlib `log` package. `go vet`'s `slog` analyzer catches mismatched key/value pairs — keep it on.
 - Errors are logged once, in the error-mapper/recovery middleware: `log.Error("error.unhandled", "error_type", fmt.Sprintf("%T", err), "err", err)`. Domain errors that map to 4xx are not logged as errors.
+- The error mapper and Recovery also call `c.Set(middleware.ErrorReasonKey, reason)` with the value from §4: the `error.code`, or for a 422 the field paths and error types. `r.NoRoute` reports its 404 through `c.Error` like any other, so it gets one too.
 - Use `gin.New()` (not `gin.Default()`) so Gin's own text logger never writes request lines; set `gin.SetMode(gin.ReleaseMode)` outside local.
 - sqlc/`database/sql` have no SQL logger by default; if you add one for local debugging, it's DEBUG only and never logs argument values outside local.
 
@@ -637,6 +680,8 @@ if strings.Contains(buf.String(), "hunter2") { t.Error("password not scrubbed") 
 - camelCase or PascalCase field names (`requestId`, `OrderId`) where snake_case is the house form
 - No request-context middleware, it isn't first in the chain after CORS, or an incoming `X-Request-ID` accepted without validating the pattern
 - FastAPI `route` logged from `scope["route"].path` (drops `include_router` and outer-router prefixes), or a filled-in path logged instead of the template
+- Hono `route` read from `c.req.routePath` (removed in Hono 5, so the field silently disappears)
+- ASP.NET Core `X-Request-ID` set directly on the response instead of in `Response.OnStarting` (missing from every 500)
 - A 4xx or 5xx `http.request.completed` at INFO when logs are exported at WARNING and up, or a `reason` carrying submitted values
 - `extra=` fields silently dropped by a plain text formatter
 - Application Insights auto-instrumentation (requests, dependencies, SQL) left on, tracing/metrics disabled only by argument, or the scrub filter missing from the exporter's handler
