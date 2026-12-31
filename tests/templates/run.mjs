@@ -67,21 +67,24 @@ const stacks = {
     const doc = 'backend-fastapi.md';
     const errors = block('security-topics.md', 'def error_envelope');
     write('app/core/logging.py', block(doc, 'def configure_logging') + '\n' + block('security-topics.md', 'class ScrubFilter'));
-    write('app/core/http/envelope.py', between(errors, '# app/core/http/envelope.py', '# app/core/http/error_mapper.py'));
-    write('error_mapper.txt', between(errors, '@app.exception_handler(AppError)'));
+    write('app/core/http/envelope.py', between(errors, '# app/core/http/envelope.py', '# app/core/http/error_response.py'));
+    write('app/core/http/error_response.py', between(errors, '# app/core/http/error_response.py', '# app/core/http/error_mapper.py'));
+    write('error_mapper.txt', between(errors, '# app/core/http/error_mapper.py'));
+    write('app/core/http/middleware/security_headers.py', between(block(doc, 'class SecurityHeadersMiddleware'), '# app/core/http/middleware/security_headers.py')
+      .replace('class SecurityHeadersMiddleware', "SECURITY_HEADERS = {'X-Content-Type-Options': 'nosniff'}\n\nclass SecurityHeadersMiddleware"));
     write('app/core/http/middleware/request_context.py', block(doc, 'class RequestContextMiddleware'));
     write('app/core/http/middleware/body_limit.py', between(block(doc, 'class BodyLimitMiddleware'), '# app/core/http/middleware/body_limit.py'));
     const scrub = between(block(doc, 'def test_password_is_scrubbed'), '@pytest.fixture\ndef restore_root_logger', '# Application Insights export');
     write('test_documented.py', `import logging\nimport pytest\nfrom app.core.logging import configure_logging\n\n${scrub}`);
     // --isolated: otherwise uv settles for whatever FastAPI the system Python already has
-    const uv = 'uv run --isolated --no-project --upgrade --with fastapi --with httpx --with python-json-logger --with pytest python';
+    const uv = 'uv run --isolated --no-project --upgrade --with fastapi --with python-multipart --with sqlalchemy --with httpx --with python-json-logger --with pytest python';
     run(`${uv} -m pytest -q -p no:cacheprovider`, { show: true });
     return run(`${uv} app_under_test.py`);
   },
 
   functions() {
     write('app/core/logging.py', block('backend-fastapi.md', 'def configure_logging') + '\n' + block('security-topics.md', 'class ScrubFilter'));
-    write('app/core/http/envelope.py', between(block('security-topics.md', 'def error_envelope'), '# app/core/http/envelope.py', '# app/core/http/error_mapper.py'));
+    write('app/core/http/envelope.py', between(block('security-topics.md', 'def error_envelope'), '# app/core/http/envelope.py', '# app/core/http/error_response.py'));
     write('app/core/http/decorators.py', block('backend-function-apps.md', 'def with_request_context'));
     return run('uv run --isolated --no-project --upgrade --with azure-functions --with pydantic --with python-json-logger python app_under_test.py');
   },
@@ -90,8 +93,9 @@ const stacks = {
     const doc = 'backend-hono.md';
     write('app/core/logging.ts', block(doc, 'AsyncLocalStorage'));
     write('app/core/http/middleware/request-context.middleware.ts', between(block(doc, 'export const requestContext'), '// app/core/http', '// app/gateway.ts'));
-    run('npm install --ignore-scripts --no-audit --no-fund hono@latest pino@latest tsx@latest typescript@latest @types/node@latest');
+    run('npm install --ignore-scripts --no-audit --no-fund hono@latest pino@latest drizzle-orm@latest tsx@latest typescript@latest @types/node@latest');
     run('npx tsc --noEmit');
+    run('npx tsx --test logging.test.ts', { show: true });
     return run('npx tsx app-under-test.ts');
   },
 
@@ -129,6 +133,7 @@ const EXPECTED = {
   'case-unmatched': { status: 404, level: 'warn', route: 'unmatched', reason: /not.found/i },
   'case-health': { status: 200, probe: true },
   'case-ready': { status: 200, probe: true },
+  'case-unready': { status: 503, level: 'error', route: '/ready', reason: /^not_ready$/ },   // a failing probe is logged
 };
 // The Functions host answers an unknown path itself, before any of our code runs.
 const NOT_OURS = { functions: ['case-unmatched'] };

@@ -4,7 +4,7 @@ import { requestId } from 'hono/request-id';
 import { requestContext } from './app/core/http/middleware/request-context.middleware';
 
 class AppError extends Error {
-  constructor(readonly status: 401 | 404 | 422, readonly code: string, readonly reason = code) {
+  constructor(readonly status: 401 | 404 | 422 | 503, readonly code: string, readonly reason = code) {
     super(code);
   }
 }
@@ -26,7 +26,10 @@ orders.get('/:id', (c) => {
 });
 app.route('/api/v1/orders', orders);
 app.get('/health', (c) => c.json({ status: 'ok' }));
-app.get('/ready', (c) => c.json({ status: 'ok' }));
+app.get('/ready', (c) => {
+  if (c.req.header('X-Unready')) throw new AppError(503, 'not_ready');
+  return c.json({ status: 'ok' });
+});
 
 app.onError((err, c) => {
   const known = err instanceof AppError ? err : null;
@@ -47,6 +50,7 @@ const cases: [name: string, path: string, headers?: Record<string, string>][] = 
   ['case-unmatched', '/nope'],
   ['case-health', '/health'],
   ['case-ready', '/ready'],
+  ['case-unready', '/ready', { 'X-Unready': '1' }],
 ];
 for (const [name, path, headers] of cases) {
   const r = await app.request(path, { headers: { 'X-Request-ID': name, ...headers } });

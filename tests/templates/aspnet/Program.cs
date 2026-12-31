@@ -25,7 +25,9 @@ app.Use((context, next) => context.Request.Headers.ContainsKey("X-Anonymous")
     ? throw new AppException(401, "unauthenticated")
     : next(context));
 app.MapGet("/health", () => "ok");
-app.MapGet("/ready", () => "ok");
+app.MapGet("/ready", (HttpContext context) => context.Request.Headers.ContainsKey("X-Unready")
+    ? throw new AppException(503, "not_ready")
+    : "ok");
 app.MapGroup("/api/v1/orders").MapGet("/{id}", (string id) => id switch
 {
     "2" => throw new AppException(404, "order_not_found"),
@@ -41,11 +43,13 @@ foreach (var (name, path) in new[]
     ("case-ok", "/api/v1/orders/1"), ("case-anonymous", "/api/v1/orders/1"), ("case-missing", "/api/v1/orders/2"),
     ("case-invalid", "/api/v1/orders/3?qty=submitted-value"), ("case-crash", "/api/v1/orders/9"),
     ("case-unmatched", "/nope"), ("case-health", "/health"), ("case-ready", "/ready"),
+    ("case-unready", "/ready"),
 })
 {
     using var request = new HttpRequestMessage(HttpMethod.Get, path);
     request.Headers.Add("X-Request-ID", name);
     if (name == "case-anonymous") request.Headers.Add("X-Anonymous", "1");
+    if (name == "case-unready") request.Headers.Add("X-Unready", "1");
     using var response = await http.SendAsync(request);
     var echoed = response.Headers.TryGetValues("X-Request-ID", out var values) ? values.Single() : null;
     Console.WriteLine(JsonSerializer.Serialize(new { reply = name, status = (int)response.StatusCode, request_id = echoed }));

@@ -61,18 +61,27 @@ func main() {
 	})
 	probe := func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
 	r.GET("/health", probe)
-	r.GET("/ready", probe)
+	r.GET("/ready", func(c *gin.Context) {
+		if c.GetHeader("X-Unready") != "" {
+			_ = c.Error(appError{503, "not_ready", "not_ready"})
+			return
+		}
+		probe(c)
+	})
 	r.NoRoute(func(c *gin.Context) { _ = c.Error(appError{404, "not_found", "not_found"}) })
 
 	for _, tc := range [][2]string{
 		{"case-ok", "/api/v1/orders/1"}, {"case-anonymous", "/api/v1/orders/1"}, {"case-missing", "/api/v1/orders/2"},
 		{"case-invalid", "/api/v1/orders/3?qty=submitted-value"}, {"case-crash", "/api/v1/orders/9"},
-		{"case-unmatched", "/nope"}, {"case-health", "/health"}, {"case-ready", "/ready"},
+		{"case-unmatched", "/nope"}, {"case-health", "/health"}, {"case-ready", "/ready"}, {"case-unready", "/ready"},
 	} {
 		req := httptest.NewRequest(http.MethodGet, tc[1], nil)
 		req.Header.Set("X-Request-ID", tc[0])
 		if tc[0] == "case-anonymous" {
 			req.Header.Set("X-Anonymous", "1")
+		}
+		if tc[0] == "case-unready" {
+			req.Header.Set("X-Unready", "1")
 		}
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)

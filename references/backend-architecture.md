@@ -92,7 +92,7 @@ app/core/                            # app-wide, shared across features
     ├── error-mapper.ts              # maps exception classes → HTTP status codes
     ├── jobs.ts                      # job-status table/repository for async long-running work
     └── middleware/                  # Decorator — each middleware adds one behavior, chained in order
-        ├── request-context.middleware.ts # first in the chain after CORS — request ID + http.request.completed log
+        ├── request-context.middleware.ts # first in the chain after security headers and CORS — request ID + http.request.completed log
         ├── auth.middleware.ts       # OAuth2 / signed API key check, enforces token scope
         ├── rate-limit.middleware.ts # per-client request limits
         ├── etag.middleware.ts       # conditional GET / 304 support
@@ -106,7 +106,7 @@ app/shared/<domain>/                  # cross-feature code used by 2+ features b
                                        # "Cross-Feature Shared Code"
 
 app/gateway.ts                        # Facade + Chain of Responsibility — composes the middleware
-                                       # chain (CORS → request context → auth → rate limit → idempotency → route) in one place
+                                       # chain (security headers → CORS → request context → auth → rate limit → idempotency → route) in one place
 
 tests/                                # top level, then one folder per feature — see "Testing structure"
 ├── <feature_name>/                   # mirrors app/api/v1/<feature_name>/
@@ -278,7 +278,7 @@ Apply these on top of the folder structure above. Most are either a naming/schem
 10. **Cache with ETags** → `app/core/http/middleware/etag.middleware.ts` hashes the assembled response body (the `responses/` DTO, after detachment — never a tracked entity) and handles `If-None-Match` → `304`. If that hash is expensive to recompute per request, `repository.proxy.ts` (**Proxy**) is where you'd cache the *underlying detached data* so the repository read is cheap — but the hash itself is computed from the response shape, not from repository/entity state.
 11. **Validate Every Request** → `schema/` — every route validates its input before `manager.ts` or `service.ts` ever runs, and rejects malformed input with a schema-shaped error via the same envelope from item 6. **Declare simple limits (length, range, format, array size) on the schema itself**, so they reach the OpenAPI spec and the form schemas generated from it (`testing.md` §4): Pydantic `Field(max_length=80)`, the Zod schema in `@hono/zod-openapi`, .NET Data Annotations (`[MaxLength(80)]`; minimal APIs enforce them only after `AddValidation()`, which answers with its own `400`, so map that to the item 6 envelope), or by hand in the Gin spec. A Pydantic `@field_validator` or a FluentValidation rule doesn't appear in the spec, so keep those for rules the schema can't express.
 12. **Stay Backward-Compatible** → within a version (`v1`), `responses/` only ever gains new optional fields — never renames or removes one a client might depend on. A field removal or shape change is what forces item 2 (a new version), not an edit to `v1`.
-13. **Front APIs with a Gateway** → `app/gateway.ts` — a **Facade** over the whole API that also implements the middleware order as a **Chain of Responsibility**: CORS → request context → auth → rate limit → idempotency → ETag → route. Every feature's `route.ts` mounts behind it; none of them reimplement these concerns.
+13. **Front APIs with a Gateway** → `app/gateway.ts` — a **Facade** over the whole API that also implements the middleware order as a **Chain of Responsibility**: security headers → CORS → request context → auth → rate limit → idempotency → ETag → route. Every feature's `route.ts` mounts behind it; none of them reimplement these concerns.
 14. **Use Webhooks for Events** → `events/<event_name>.subscriber.ts` (**Observer**) — instead of clients polling, a subscriber pushes the event payload to a registered webhook URL when `service.ts` emits it. Same folder, same pattern already used for internal side effects.
 15. **Handle Long Jobs Async** → `commands/<command_name>.command.ts` (**Command**) wraps the long-running work; `route.ts` returns `{ jobId }` immediately as a resource (`/jobs/:id`, not `/checkStatus`); `app/core/http/jobs.ts` tracks status; clients poll `GET /jobs/:id`.
 16. **Use a Response Envelope** → `app/core/http/envelope.ts` — every `responses/` file returns `{ data, meta, error }`; pagination info and errors each have one home instead of being bolted onto individual responses ad hoc.
