@@ -133,7 +133,7 @@ the Environment Restrictions apply even to test databases.
 
 ```python
 # tests/security/test_route_auth_sweep.py
-from fastapi.routing import APIRoute, iter_route_contexts
+from fastapi.routing import APIRoute, iter_route_contexts   # FastAPI 0.137.2 or later
 
 PUBLIC_ROUTES = {("GET", "/health")}
 DUMMY_ID = "00000000-0000-0000-0000-000000000000"

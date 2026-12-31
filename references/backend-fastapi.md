@@ -191,7 +191,7 @@ def configure_logging(*, level: str, log_format: str, service: str, env: str, ve
 # app/core/http/middleware/request_context.py (FastAPI). Pure ASGI, not @app.middleware("http"):
 # it reads the error body for `reason`, and streamed responses pass through untouched.
 import functools, json, logging, re, time, uuid
-from fastapi.routing import iter_route_contexts
+from fastapi.routing import iter_route_contexts   # FastAPI 0.137.2 or later
 from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.routing import compile_path
