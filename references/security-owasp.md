@@ -174,4 +174,4 @@ Quick pass for any review. Each line names its source.
 - **MEDIUM:** defense-in-depth gap on a real boundary.
 - **LOW:** hardening or hygiene.
 
-Each finding is written as What / Why / Fix, worst first, as set out in `SKILL.md` → Review output. Non-security findings in the same review use the scale given there.
+Each finding is written as What / Why / Fix, worst first, as set out in `SKILL.md` → Review output. Every Why starts with its source: an OWASP ID, a house rule (`file.md` §N or Flags), or "Judgment". Non-security findings in the same review use the scale given there.

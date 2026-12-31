@@ -196,7 +196,17 @@ treat "update the docs" as implicit in "the implementation is done."
 
 Every review (code, security, design) reports findings the same way:
 
-- **What / Why / Fix.** **What**: the problem at `path:line`, with the measured number when there is one. **Why**: the house rule it breaks (`file.md` §N, or the file's Flags line), its OWASP ID for security, or `page.md › Heading` for Apple's guidelines. With no rule behind it, write "judgment". **Fix**: the concrete change, in the stack's own API names.
+- **What / Why / Fix.** **What**: the problem at `path:line`, with the measured number when there is one. **Why**: its source, then the reason. **Fix**: the concrete change, in the stack's own API names.
+- **Every Why starts with its source, on every finding, not only the security ones.** The source is the OWASP ID for security, the house rule it breaks (`file.md` §N, or `file.md` Flags), or `page.md › Heading` for Apple's guidelines. With no rule behind it, write "Judgment". Before you deliver the review, reread it and add any source that's missing.
+
+  ```
+  3. **High: listing 50 orders runs 51 queries** (`orders/repository.py:42`)
+     - **Why:** `backend-database.md` §5. Each row loads its customer separately.
+     - **Fix:** add `selectinload(Order.customer)` to the list query.
+  4. **Low: `data2` doesn't say what it holds** (`orders/service.py:18`)
+     - **Why:** Judgment. A reader has to trace the call to find out.
+     - **Fix:** rename it to `unpaid_orders`.
+  ```
 - **Severity on every finding, worst first.** Security findings use the scale in `security-owasp.md` §4. Everything else:
   - **Critical:** data loss, a broken build or release, or an Environment Restrictions breach.
   - **High:** a wrong result, a missing regression test on a fix, or a layering or contract break.

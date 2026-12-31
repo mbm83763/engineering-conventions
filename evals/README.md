@@ -35,7 +35,8 @@ mistake with or without the skill, so they guard against regressions but don't m
 what the skill adds. The one failure, in both arms, was `review-output-format`: with the skill,
 security findings carry OWASP IDs, but no other finding cites a house rule or says "judgment"
 (`SKILL.md`, Review output). The skill as it was before that day's changes failed the same way in two
-of the cases. The `owasp-ids` graders were added after these runs; in the saved answers only the reviews
+of the cases (12 of 27 findings gave a source). After the rule was rewritten with an example, the same two
+cases passed that grader and 35 of 35 findings gave a source; the other graders weren't run again. The `owasp-ids` graders were added after these runs; in the saved answers only the reviews
 with the skill use OWASP IDs. The ASP.NET sample's column names and `/pending` order were also fixed afterwards.
 
 **Run them** (real model runs on your own account — they count against your
