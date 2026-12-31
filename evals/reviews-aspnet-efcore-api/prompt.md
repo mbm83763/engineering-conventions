@@ -23,6 +23,7 @@ public sealed class CustomerOrder
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     public DbSet<CustomerOrder> Orders => Set<CustomerOrder>();
+    // columns are snake_case (owner_id, created_at_utc): UseSnakeCaseNamingConvention() in Program.cs
     protected override void OnModelCreating(ModelBuilder b) =>
         b.Entity<CustomerOrder>(e => { e.ToTable("customer_order"); e.HasKey(o => o.Id); e.Property(o => o.Total).HasPrecision(19, 4); });
 }
@@ -53,6 +54,7 @@ orders.MapGet("/pending", async (AppDbContext db, ICurrentUser user) =>
     await db.Orders
         .FromSql($"SELECT * FROM customer_order WHERE owner_id = {user.Id} AND status = 'pending'")
         .AsNoTracking()
+        .OrderBy(o => o.CreatedAtUtc)
         .Take(100)
         .ToListAsync());
 
