@@ -317,7 +317,7 @@ For APIs whose clients are built from the contract (`testing.md` §4), so a `422
 - **One path for errors:**
   - Feature `exceptions/` define typed errors, each with a stable `code` and a `statusCode`.
   - `error-mapper.ts` renders them through the envelope (API items 5–6).
-  - Anything unmapped becomes `500 internal_error` with a generic message.
+  - Anything unmapped becomes `500 internal_error` with a generic message. FastAPI answers it in the request-context middleware (`backend-fastapi.md` §3), not in an `Exception` handler: Starlette runs that one outside every middleware, so its reply has no CORS headers or `X-Request-ID`.
 - **Public vs internal:** `message` is safe for end users. Full detail (stack trace, upstream response, SQL) goes to the server log only, tied to the request ID.
 - **Return the request ID** (`X-Request-ID` header and `meta.requestId`) so support can correlate without exposing internals.
 - **Validation errors list field paths and reasons.** Don't echo submitted values, which can reflect sensitive data or XSS payloads. FastAPI/Pydantic v2 include `input` in error details by default, so strip it.
@@ -325,6 +325,25 @@ For APIs whose clients are built from the contract (`testing.md` §4), so a `422
 - **Fail closed** on unexpected errors in security checks (A10).
 
 ```python
+# app/core/http/envelope.py — the one error shape: handlers and middleware both use it
+import re
+
+def error_envelope(code: str, message: str, request_id: str | None, details: list[dict] | None = None) -> dict:
+    error = {"code": code, "message": message} | ({"details": details} if details else {})
+    return {"data": None, "meta": {"requestId": request_id}, "error": error}
+
+_NAME = re.compile(r"[A-Za-z_]\w{0,63}|\d{1,4}")  # a field name or a list index
+
+def error_reason(code: str, details: list[dict] | None = None) -> str:
+    """`reason` for the request log (backend-logging.md §4): a 422's field paths and error types, else
+    the code. The caller picks the name of an unknown field or a dict key, so an unknown field is
+    logged as `*`, and so is any key that isn't a plain name (an email, a card number)."""
+    def field(detail: dict) -> str:
+        path = [str(part) if _NAME.fullmatch(str(part)) else "*" for part in detail["loc"]]
+        return ".".join([*path[:-1], "*"] if detail["type"] == "extra_forbidden" else path)
+    return "; ".join(f"{field(d)}: {d['type']}" for d in details or ())[:300] or code
+
+# app/core/http/error_mapper.py
 @app.exception_handler(AppError)
 async def handle_app_error(request: Request, exc: AppError):
     return JSONResponse(error_envelope(exc.code, exc.public_message, request.state.request_id), status_code=exc.status_code)
@@ -333,11 +352,6 @@ async def handle_app_error(request: Request, exc: AppError):
 async def handle_validation(request: Request, exc: RequestValidationError):
     details = [{"loc": e["loc"], "type": e["type"], "msg": e["msg"]} for e in exc.errors()]  # no "input"
     return JSONResponse(error_envelope("validation_failed", "Invalid request.", request.state.request_id, details), status_code=422)
-
-@app.exception_handler(Exception)
-async def handle_unexpected(request: Request, exc: Exception):
-    logger.exception("error.unhandled")  # request_id is added to every line by the logging context (backend-logging.md §1)
-    return JSONResponse(error_envelope("internal_error", "Something went wrong.", request.state.request_id), status_code=500)
 ```
 
 **Flags:**
@@ -350,7 +364,7 @@ async def handle_unexpected(request: Request, exc: Exception):
 
 ## 7. Security Logging Vocabulary
 
-Operational logging — setup per stack, request IDs, levels, what each layer logs — is in `backend-logging.md`; this section owns the security event names, required fields, and the never-log list it builds on.
+Operational logging — request IDs, levels, what each layer logs — is in `backend-logging.md`, and the setup in the stack's file; this section owns the security event names, required fields, and the never-log list it builds on.
 
 Adapted from the OWASP Logging Vocabulary cheat sheet. Use these event names so logs can be searched and alerted on across services. Extend with `<area>.<noun>.<verb/outcome>`.
 

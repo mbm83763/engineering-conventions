@@ -47,8 +47,8 @@ incrementally as the feature's real complexity demands it.
 ## Folder structure
 
 > File extensions and ORM below are shown for the Hono/TypeScript stack.
-> Swap per stack — see "Stack-Specific Notes" — but the folder shape and
-> responsibilities stay identical across all three.
+> Swap per stack, using the stack's own file (see "Stack-specific notes"). The folder
+> shape and responsibilities stay identical in all four.
 
 ```
 app/api/v1/<feature_name>/           # version prefix — see "Version Your API"
@@ -72,7 +72,7 @@ app/api/v1/<feature_name>/           # version prefix — see "Version Your API"
 ├── builders/                        # optional — Builder
 │   └── <builder_name>.builder.ts
 ├── route.ts                         # all routes for this domain — named after the resource, not an action
-├── model.ts                         # DB model — ORM varies by stack, see Stack-Specific Notes
+├── model.ts                         # DB model — ORM varies by stack, see the stack's file
 ├── repository.ts                    # all DB transactions/queries
 ├── repository.proxy.ts              # optional — Proxy (caching, ETag support, access control)
 ├── service.ts                       # all business logic
@@ -124,71 +124,24 @@ trigger conditions above.
 
 ## Stack-specific notes
 
-| Concern                        | FastAPI (Python)                                            | Hono (TypeScript)                                               | EF Core (.NET)                                        | Gin (Go)                                              |
-|---------------------------------|---------------------------------------------------------------|----------------------------------------------------------------|------------------------------------------------------------|------------------------------------------------------------|
-| File extension                  | `.py`                                                          | `.ts`                                                           | `.cs`                                                     | `.go` (`snake_case.go` files; sub-folders are their own packages) |
-| Root folders                    | `app/`                                                         | `app/` (or `src/app/`)                                          | project root                                              | `internal/` replaces `app/` (`internal/api/v1/<feature>/`, `internal/core/`, `internal/gateway.go`); entry point `cmd/server/main.go` |
-| `model` file                    | SQLAlchemy model or SQLModel class                             | Drizzle ORM schema                                              | EF Core entity class + `DbSet<T>` on `DbContext`          | Domain structs in `model.go`; the SQL schema lives in migrations and **sqlc** generates typed queries from it (see Go notes) |
-| `schema/`                       | Pydantic models                                                | Zod / Valibot schemas                                           | FluentValidation / Data Annotations                       | Request structs with `binding:` tags (`go-playground/validator`), `DisallowUnknownFields` on the JSON decoder |
-| `repository` file                | SQLAlchemy session queries                                     | Drizzle query builder                                           | EF Core `DbContext` LINQ queries                          | An interface + an implementation wrapping sqlc's `Queries`; takes a `DBTX` (db or tx) so a unit of work can pass a transaction |
-| Migrations                      | Alembic                                                        | Drizzle Kit                                                     | EF Core Migrations (`dotnet ef migrations`)               | goose (`db/migrations/*.sql`, `-- +goose Up/Down`) — the SQL is the source of truth (see Go notes) |
-| Dependency injection            | FastAPI's `Depends()`                                          | manual constructor injection or a lightweight DI container      | built-in ASP.NET Core DI container                        | Manual constructor injection (`NewService(repo Repository) *Service`), wired once in `cmd/server/main.go`; no DI framework |
-| Exceptions                      | Classes extending a base exception                             | Classes extending a base error                                  | Classes extending a base exception                        | Error types implementing `core.DomainError` (`StatusCode() int`, `Code() string`); returned, never `panic`ked; mapped with `errors.As` |
-| `manager` naming convention      | `manager.py`                                                   | `manager.ts`                                                    | `Manager.cs`                                              | `manager.go` (guard methods `AssertX`)                    |
-| `repository.proxy` naming        | `repository_proxy.py`                                          | `repository.proxy.ts`                                           | `RepositoryProxy.cs` (or `Cached<Name>Repository.cs`)     | `repository_proxy.go`                                     |
-| `state-machine` naming           | `state_machine.py`                                             | `state-machine.ts`                                              | `StateMachine.cs`                                         | `state_machine.go`                                        |
-| Middleware order                 | **Reversed**: Starlette runs the **last**-registered middleware **first** (outermost). Register the chain bottom-up: route-side middleware first, then `RequestContextMiddleware`, then `CORSMiddleware` **last** | Registration order = execution order: `app.use(...)` calls run top to bottom; `cors()` first | Registration order = execution order: `app.Use...` calls run top to bottom; `UseCors` where the ASP.NET Core docs put it (after `UseRouting`, before `UseAuthentication`) | Registration order = execution order: `r.Use(...)` calls run top to bottom; `cors.New(...)` first; use `gin.New()`, never `gin.Default()` (its logger and recovery replace ours) |
-| Tests                            | `tests/<feature_name>/test_*.py`, pytest                       | `tests/<feature_name>/*.test.ts`, Vitest                       | `tests/<App>.Tests/<Feature>/*Tests.cs`, xUnit            | `tests/<feature_name>/*_test.go` (external test packages using the exported API), `testing` + `httptest` through the real gateway |
-| Hosting variant                  | **Azure Functions** instead of FastAPI → `backend-function-apps.md` | —                                                          | —                                                         | —                                                         |
+The folder shape is the same in every stack; file names, casing and idiom
+follow each ecosystem (`snake_case.py`, `PascalCase.cs`). Each stack has one
+file with its names, gateway, database types, logging setup and security code.
+Load the one for the project's backend, never all four:
 
-```python
-# FastAPI gateway — written bottom-up so it executes top-down:
-# CORS → request_context → body limit → auth → rate_limit → idempotency → route
-app.add_middleware(IdempotencyMiddleware)
-app.add_middleware(RateLimitMiddleware)
-app.add_middleware(AuthMiddleware)
-app.add_middleware(BodyLimitMiddleware)       # security-web-api.md API4
-app.add_middleware(RequestContextMiddleware)  # backend-logging.md §5
-app.add_middleware(CORSMiddleware, ...)       # registered last = runs first (API item 18)
-```
+| Backend | File |
+|---|---|
+| FastAPI, or Python on Azure Functions | `backend-fastapi.md` |
+| Hono | `backend-hono.md` |
+| ASP.NET Core + EF Core | `backend-aspnet.md` |
+| Go + Gin + sqlc | `backend-go.md` |
 
 **CORS goes outside any middleware that writes its own reply** (request context's 413 or 500, a rate limit's 429): a reply written before CORS runs carries no CORS headers, and the browser hides it from the page.
-
-Naming convention, casing, and language idiom follow each ecosystem's norms
-(e.g. `snake_case.py` files, `PascalCase.cs` classes) even though the folder
-*shape* stays identical.
-
-### Go (Gin) notes
-
-```go
-// internal/gateway.go — registration order = execution order:
-// CORS → request context → recovery → auth → rate limit → idempotency → route
-func NewGateway(deps Deps) *gin.Engine {
-    r := gin.New()                               // not gin.Default()
-    r.Use(cors.New(deps.CORS))                   // first: gin-contrib/cors sets headers before the rest run (API item 18)
-    r.Use(middleware.RequestContext(deps.Log))   // request_id + http.request.completed
-    r.Use(middleware.Recovery(deps.Log))         // panic → error.unhandled → 500 envelope
-    r.Use(middleware.ErrorMapper())              // reads c.Errors once, renders the envelope
-    v1 := r.Group("/api/v1")
-    v1.Use(middleware.Auth(deps.Tokens), middleware.RateLimit(deps.Limiter))
-    orders.Mount(v1, deps.Orders)                // each feature's route.go exposes Mount
-    return r
-}
-```
-
-- **Packages:** a feature is one package (`orders`) holding `route.go`, `model.go`, `repository.go`, `service.go`, `manager.go`; `exceptions/`, `responses/`, `schema/` are sub-packages imported by it — never the other way round (Go forbids the import cycle, which also enforces the layering).
-- **Errors, not exceptions:** service and manager *return* domain errors (`return nil, exceptions.OrderNotFound{}`); `route.go` calls `c.Error(err)` and returns. The error-mapper middleware is the single place that does `errors.As(err, &domainErr)` → status + `{error: {code, message}}`, and logs unmapped errors as `error.unhandled` (log or throw, not both — `backend-logging.md` §1). Wrap with `fmt.Errorf("...: %w", err)` so `errors.As` still finds the type.
-- **`context.Context` first:** every repository, service and manager method takes `ctx context.Context` as its first parameter and passes it down (`c.Request.Context()` from the route), so cancellation and the request-scoped logger flow through every layer.
-- **Reads are detached by construction:** sqlc returns plain structs with no change tracking, so the "detach" rule is automatic. Writes are separate `UPDATE ... WHERE` queries in `query.sql`, never "load, mutate, save".
-- **Unit of work:** `core/db.WithTx(ctx, db, func(q *sqlc.Queries) error { ... })` — the repository is constructed per transaction from `q.WithTx(tx)`; repositories never call `BeginTx` themselves.
-- **Rows become domain structs in the repository:** `repository.go` maps each sqlc row struct to the `model.go` type: it parses enum strings with `ParseOrderStatus`, applies `.UTC()` to times, and converts nullable fields. sqlc row and params types never appear in `service.go` or `manager.go`. Type overrides go in `sqlc.yaml` (`backend-database.md` §3.1).
-- **Interfaces belong to the consumer:** `service.go` declares the small repository interface it needs (Interface Segregation); `repository.go` provides the concrete type. Tests pass fakes from `tests/fakes/`.
-- **No globals for dependencies:** `core/config`, `core/db` and `core/logging` are created once in `main.go` and passed down; package-level `var db *sql.DB` is a Flag.
 
 ## Layer responsibilities
 
 * **route.ts** → HTTP layer only; maps endpoints to manager/service calls. Cross-cutting concerns (auth, logging, rate limiting, caching) are applied as **Decorator** middleware wrapping the handler — never inlined into the handler body.
-* **model.ts** → Drizzle schema representing the DB table(s) (or stack-equivalent ORM model — see Stack-Specific Notes).
+* **model.ts** → Drizzle schema representing the DB table(s) (or the stack's equivalent ORM model, see the stack's file).
 * **repository.ts** → raw DB access only; no business logic. If a feature needs caching or access control on reads, wrap it in `repository.proxy.ts` implementing the same interface (**Proxy**) rather than editing `repository.ts` directly. Since reads already return detached data (see below), the proxy operates on that same detached shape — caching the plain result, or filtering which rows/fields come back — never on ORM/tracked-entity state.
 
   **Reads return detached data, always.** Every read method fetches and
@@ -235,7 +188,7 @@ func NewGateway(deps Deps) *gin.Engine {
     - .NET: `object`, `dynamic`, `Dictionary<string, object>`.
     - Go: `map[string]any`, sqlc's `pgtype.*` / `sql.Null*` / `any` fields.
   - **The patch type is the allow-list.** A field that may not change through this method (`owner_id`, `role`, `balance`) isn't in the patch type, so mass assignment (`security-web-api.md` API3) can't reach the database even if `schema/` lets a field through.
-  - **Values come back as the domain type:** aware UTC datetimes, `Decimal`/decimal strings for money, enum members rather than raw strings, `UUID` rather than `str`. An unknown enum value or a naive timestamp read from the database is an error, not a pass-through. Tool-by-tool setup is in `backend-database.md` §3.1.
+  - **Values come back as the domain type:** aware UTC datetimes, `Decimal`/decimal strings for money, enum members rather than raw strings, `UUID` rather than `str`. An unknown enum value or a naive timestamp read from the database is an error, not a pass-through. Tool-by-tool setup is under "Database types" in the stack's file.
 * **service.ts** → business logic; acts as a **Facade** over the repository, adapters, and strategies, so route/manager never talk to those directly. Delegates interchangeable logic (pricing, matching, scoring, notification channel, etc.) to injected **Strategy** classes instead of branching on type. After key state changes, emits domain events (**Observer**) for side effects — email, audit log, webhook — that don't belong inside the core transaction.
 * **manager.ts** → guard checks. Guards are a **Chain of Responsibility**: an
   ordered list of guard handlers, each either passes the request on or
@@ -330,11 +283,11 @@ Apply these on top of the folder structure above. Most are either a naming/schem
 15. **Handle Long Jobs Async** → `commands/<command_name>.command.ts` (**Command**) wraps the long-running work; `route.ts` returns `{ jobId }` immediately as a resource (`/jobs/:id`, not `/checkStatus`); `app/core/http/jobs.ts` tracks status; clients poll `GET /jobs/:id`.
 16. **Use a Response Envelope** → `app/core/http/envelope.ts` — every `responses/` file returns `{ data, meta, error }`; pagination info and errors each have one home instead of being bolted onto individual responses ad hoc.
 17. **Apply Least Privilege** → tokens carry scopes attached by `auth.middleware.ts`; `manager.ts`'s guard chain (**Chain of Responsibility**) includes a scope-check guard, so each endpoint declares and enforces the minimum scope it needs, nothing broader.
-18. **Explicit CORS Policy** → `app/core/http/middleware/cors.middleware.ts` allow-lists origins, methods, and headers explicitly; never wildcard origins when credentials/cookies are involved. **Expose `Retry-After` and `X-Request-ID`** (`expose_headers` / `exposeHeaders` / `WithExposedHeaders` / `ExposeHeaders`): neither is CORS-safelisted, so without it the browser hides the wait on a `429` and the id a user quotes when reporting an error. CORS goes outside any middleware that writes its own reply (Stack-specific notes → Middleware order).
+18. **Explicit CORS Policy** → `app/core/http/middleware/cors.middleware.ts` allow-lists origins, methods, and headers explicitly; never wildcard origins when credentials/cookies are involved. **Expose `Retry-After` and `X-Request-ID`** (`expose_headers` / `exposeHeaders` / `WithExposedHeaders` / `ExposeHeaders`): neither is CORS-safelisted, so without it the browser hides the wait on a `429` and the id a user quotes when reporting an error. CORS goes outside any middleware that writes its own reply (Stack-specific notes).
 19. **Sanitize Beyond Shape Validation** → `schema/` (item 11) validates *shape and type*; it does not by itself prevent injection or stored XSS. Free-text fields that get rendered elsewhere or interpolated into queries still need explicit escaping/sanitization at the point of output or query construction — call this out in `service.ts`, don't assume schema validation covers it.
 20. **Never Log or Return Secrets** → `app/core/secrets.ts` is the only place secrets are loaded from; `error-mapper.ts` and any logging middleware must scrub known secret field names before writing to logs or returning error details to a client. Logging setup, request IDs, levels and what each layer logs, per stack, are in `backend-logging.md`.
 
-> Items 9, 11, 17–20 are the security baseline of this list. The full OWASP mapping, with unsafe/safe code per stack and review flags, starts at `security-owasp.md`, which routes to `security-web-api.md` (Top 10:2025 + API Top 10) and the other security files. Load them for any endpoint that crosses a trust boundary.
+> Items 9, 11, 17–20 are the security baseline of this list. The full OWASP mapping, with unsafe/safe code and review flags, starts at `security-owasp.md`, which routes to `security-web-api.md` (Top 10:2025 + API Top 10) and the other security files. Load them for any endpoint that crosses a trust boundary.
 
 ### Baseline vs. shared vs. opt-in
 
@@ -365,7 +318,7 @@ Apply these on top of the folder structure above. Most are either a naming/schem
 
 * Tests live in a **top-level `tests/` folder, then one folder per
   feature**: `tests/<feature_name>/` mirrors `app/api/v1/<feature_name>/`
-  (file names per stack in Stack-specific notes; in .NET the top level is a
+  (file names per stack in the stack's file; in .NET the top level is a
   sibling `tests/<App>.Tests/` project with a `<Feature>/` folder each).
   Cross-cutting sweeps go in `tests/security/`; shared fakes in
   `tests/fakes/` (plus `conftest.py` fixtures in Python). Feature folders
@@ -388,7 +341,7 @@ Apply these on top of the folder structure above. Most are either a naming/schem
     * every enum member;
     * `NULL` versus empty on nullable columns.
   * Assert equality *and* type: the datetime is aware UTC, the amount is a `Decimal`/string, the status is the enum.
-  * This catches every silent default in `backend-database.md` §3.1, so it's written with the table, not after the first bug.
+  * This catches every silent default listed under "Database types" in the stack's file, so it's written with the table, not after the first bug.
 * Adapters get a fake/in-memory implementation of their interface in
   `tests/fakes/` for use in both unit and integration tests, so tests
   never call real third-party APIs.

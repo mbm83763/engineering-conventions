@@ -1,10 +1,15 @@
 name: Guard main
 
-# Refuses any pull request that would merge the `cyber` branch into `main`.
-# The cyber branch carries the offensive pentest-kali skill and must never
-# reach main. This job is a required status check on main (see branch
-# protection), so a cyber -> main PR cannot be merged. Every other source
-# branch skips the failing step and the check passes.
+# Refuses any pull request that would bring the offensive pentest-kali skill
+# into `main`. It lives only on the `cyber` branch and must never reach main.
+# Two checks, because a branch name alone is not enough: a branch made from
+# cyber (such as chore/merge-main-into-cyber) carries the skill under another
+# name.
+#   1. The source branch is `cyber` or `cyber/*`.
+#   2. Any commit in the pull request touches pentest-kali/, even if a later
+#      commit deletes it again: merging would still put it in main's history.
+# This job is a required status check on main (see branch protection), so keep
+# its name. If git fails, the job fails.
 
 on:
   pull_request:
@@ -23,3 +28,17 @@ jobs:
         run: |
           echo "::error::The 'cyber' branch must never be merged into main."
           exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Refuse any branch that carries pentest-kali
+        run: |
+          # HEAD is GitHub's test merge: HEAD^1 is main, HEAD^2 is the pull request.
+          commits=$(git rev-list --full-history HEAD^1..HEAD^2 -- pentest-kali)
+          if [ -n "$commits" ]; then
+            echo "::error::This branch contains pentest-kali/, which must never reach main. It was probably made from 'cyber'."
+            exit 1
+          fi
