@@ -47,7 +47,7 @@ resources. It flags and recommends; a human runs the release.
   - Repos created after July 15, 2026, and older ones that opted in: owner and repo carry their numeric IDs, `repo:org@<owner-id>/app@<repo-id>:ref:refs/heads/main`. A deleted and re-registered name can't match it.
   - Older repos: `repo:org/app:ref:refs/heads/main`, `repo:org/app:environment:prod`.
 - **No credential echoing.** `env` / `printenv` / reading `/proc/self/environ`, or base64/hex/reversing a secret before printing, all defeat log masking. Masking is a backstop, not the control.
-- **Scan build logs and artifacts** for leaked secrets (`gitleaks`, `detect-secrets`) as a pipeline step. `security-topics.md` §8 runs `gitleaks` at commit time; this covers what the build itself emits into logs and output.
+- **Scan build logs and artifacts** for leaked secrets (`gitleaks`, `detect-secrets`) as a pipeline step. `security-errors-logging.md` §8 runs `gitleaks` at commit time; this covers what the build itself emits into logs and output.
 - **Ephemeral runners.** Prefer runners destroyed after the job. A persistent self-hosted runner that keeps `.azure`, `.docker/config.json`, or a kubeconfig between jobs lets one build read another's credentials.
 - **Sign or checksum caches** on shared runners. A poisoned dependency cache (`node_modules`, package cache) is code execution in the next job that restores it.
 
@@ -84,7 +84,7 @@ resources. It flags and recommends; a human runs the release.
 - **Secrets via Key Vault references**, not plaintext App Settings. The app reads them as env vars; the values live in Key Vault, reached through the app's managed identity.
 - **Scope the managed identity** to exactly the resources it uses (this Key Vault, this storage account), not a broad subscription/resource-group role. Least privilege for the runtime identity.
 - **Disable SCM/FTP basic auth.** Turn off `basicPublishingCredentials` for both `scm` and `ftp`; deploy via OIDC from CI, not a downloaded publish profile.
-- **HTTPS-only on, minimum TLS 1.3 where every client supports it.** App Service supports a 1.3 minimum (`minTlsVersion: '1.3'`). Keep 1.2 only for a named client that needs it, and record the reason. `httpsOnly: true`; no plaintext listener. A 1.3 minimum doesn't by itself force post-quantum key exchange: the App Service front end picks the groups. Record what it offers in the crypto inventory (`security-topics.md` §11).
+- **HTTPS-only on, minimum TLS 1.3 where every client supports it.** App Service supports a 1.3 minimum (`minTlsVersion: '1.3'`). Keep 1.2 only for a named client that needs it, and record the reason. `httpsOnly: true`; no plaintext listener. A 1.3 minimum doesn't by itself force post-quantum key exchange: the App Service front end picks the groups. Record what it offers in the crypto inventory (`security-post-quantum.md` §11).
 - **Private networking where the app is internal.** VNet integration + private endpoints so the app and its backing services aren't publicly reachable when they don't need to be.
 - **No debug/diagnostic endpoints or remote debugging** enabled in a non-local slot (A02).
 
@@ -104,7 +104,7 @@ so the classic front-end/back-end desync families (CL.TE, TE.CL, header
 obfuscation, HTTP/2→1.1 downgrade) are handled at Azure's edge, not here.
 The house footprint is small and mostly already covered:
 
-- **`Cache-Control: no-store` on authenticated/dynamic responses** (already in `security-topics.md` §4), plus `Connection: close` on auth/session responses, so a poisoned response can't be served to the next request on a reused connection (client-side desync / cache poisoning).
+- **`Cache-Control: no-store` on authenticated/dynamic responses** (already in `security-headers-rate-limits.md` §4), plus `Connection: close` on auth/session responses, so a poisoned response can't be served to the next request on a reused connection (client-side desync / cache poisoning).
 - **An inbound header/read timeout at the app server** — Kestrel `RequestHeadersTimeout`, uvicorn/gunicorn timeouts, Node `server.headersTimeout` — so a slow or partial request can't desync or tie up a worker. Complements the *outbound* timeouts in A10.
 - **Only if a container bundles its own reverse proxy** (e.g. nginx → gunicorn/uvicorn inside the image) is a front/back pair yours to defend: reject requests carrying both `Content-Length` and `Transfer-Encoding` (or multiple differing `Content-Length`), and strip hop-by-hop headers (`Transfer-Encoding`, `Connection`, `Upgrade`) before forwarding. Most App Service containers run the app server directly and don't need this.
 

@@ -4,8 +4,8 @@ Vite + React + TypeScript. Covers app shell, settings, loading states,
 notifications, the destructive-action confirmation pattern, landing page
 layout, testing, error boundaries, naming, responsive scope, and the
 full cross-cutting review checklist. For folder structure/data-layer see
-`frontend-data-layer.md`; for styling/motion/dnd-kit/tables see
-`frontend-ui-interaction.md`.
+`frontend-data-layer.md`; for styling see `frontend-styling.md`; for
+motion, `frontend-motion.md`; for tables and drag-and-drop, `frontend-tables-dnd.md`.
 
 ## Table of contents
 11. [App Shell](#11-app-shell)
@@ -32,7 +32,7 @@ full cross-cutting review checklist. For folder structure/data-layer see
 
 | Setting | Storage |
 |---|---|
-| Light/dark theme | `localStorage` + class on `<html>`, respects `prefers-color-scheme` as initial default, applied before the first paint to avoid a flash: a small same-origin script in `<head>` (`<script src="/theme.js"></script>` from `public/`), because the CSP blocks inline scripts (`security-topics.md` §4) |
+| Light/dark theme | `localStorage` + class on `<html>`, respects `prefers-color-scheme` as initial default, applied before the first paint to avoid a flash: a small same-origin script in `<head>` (`<script src="/theme.js"></script>` from `public/`), because the CSP blocks inline scripts (`security-headers-rate-limits.md` §4) |
 | Color palette | Same persistence pattern; new palettes are additional CSS variable sets (styling section) |
 | Table row height (cozy/compact) | Persisted preference read by the shared `DataTable` shell — density variant via `cva`, not duplicated components |
 
@@ -149,7 +149,7 @@ The request behind `onConfirm` must outlive the page: `apiClient.delete(url, { a
 
 Fixed two-column layout: hero text/messaging on the **left**, Microsoft SSO sign-in on the **right** — consistent across all projects. Deviation requires explicit design sign-off noted in the component.
 
-Sign-in uses `@azure/msal-browser` (`lib/auth/msal.ts`). MSAL's token cache in `sessionStorage` is the one allowed exception to the no-tokens-in-web-storage rule — the setup, the per-request `acquireTokenSilent` interceptor, and the limits of the exception are in `security-topics.md` §9.
+Sign-in uses `@azure/msal-browser` (`lib/auth/msal.ts`). MSAL's token cache in `sessionStorage` is the one allowed exception to the no-tokens-in-web-storage rule — the setup, the per-request `acquireTokenSilent` interceptor, and the limits of the exception are in `security-react.md` §9.
 
 ## 17. Testing
 
@@ -247,7 +247,7 @@ Supported range: **tablet to full-size monitor**. Mobile viewport support is exp
 - A flow that ends with no confirmation or landing spot, or an error state with no recovery action
 - Missing visible focus indicator, text/token contrast below 4.5:1 (3:1 for large text and UI borders), or a `<div onClick>` standing in for a button
 - `<img>` without dimensions, eagerly-bundled routes, or animated `width`/`height` instead of `transform`/`layout`
-- Arbitrary font sizes or body text below 16px; no recorded visual direction (`frontend-ui-interaction.md` §7)
-- `font-mono` on text people don't copy, or a repeated card with a status-colored surface, inline action icons, or no latest change (`frontend-ui-interaction.md` §7)
+- Arbitrary font sizes or body text below 16px; no recorded visual direction (`frontend-styling.md` §7)
+- `font-mono` on text people don't copy, or a repeated card with a status-colored surface, inline action icons, or no latest change (`frontend-styling.md` §7)
 - Any other UX, accessibility or performance flag in `frontend-ux.md` §21–29
-- Any frontend security flag in `security-topics.md` §9 (unsanitized `dangerouslySetInnerHTML`, secrets in `VITE_*`, tokens in web storage, missing CSRF on cookie auth, unchecked redirect params)
+- Any frontend security flag in `security-react.md` §9 (unsanitized `dangerouslySetInnerHTML`, secrets in `VITE_*`, tokens in web storage, missing CSRF on cookie auth, unchecked redirect params)

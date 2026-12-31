@@ -2,22 +2,20 @@
 
 When building backend apps in Python (FastAPI), TypeScript (Hono), EF
 Core (.NET), or Go (Gin), always use a feature-based folder structure, follow SOLID
-principles, and apply the design patterns below where they genuinely fit —
-don't force a pattern into a feature that doesn't need it.
+principles, and apply a design pattern only where it genuinely fits —
+don't force one into a feature that doesn't need it. The patterns and SOLID, applied to this
+layout, are in `backend-patterns.md`.
 
 ## Table of contents
-1. [Read this first](#read-this-first)
-2. [Folder structure](#folder-structure)
-3. [Stack-specific notes](#stack-specific-notes)
-4. [Layer responsibilities](#layer-responsibilities)
-   - [Patterns outside the feature folder](#patterns-that-live-outside-the-feature-folder)
-5. [SOLID principles](#solid-principles)
-6. [Transactions & unit of work](#transactions--unit-of-work)
-7. [API design conventions](#api-design-conventions)
-8. [Migrations](#migrations)
-9. [Testing structure](#testing-structure)
-10. [Cross-feature shared code](#cross-feature-shared-code)
-11. [Guidance on applying patterns](#guidance-on-applying-patterns)
+- [Read this first](#read-this-first)
+- [Folder structure](#folder-structure)
+- [Stack-specific notes](#stack-specific-notes)
+- [Layer responsibilities](#layer-responsibilities)
+- [Transactions & unit of work](#transactions--unit-of-work)
+- [API design conventions](#api-design-conventions)
+- [Migrations](#migrations)
+- [Testing structure](#testing-structure)
+- [Cross-feature shared code](#cross-feature-shared-code)
 
 ---
 
@@ -39,7 +37,7 @@ incrementally as the feature's real complexity demands it.
 - `commands/` → a write action needs to be queued, retried, or undone
 - `builders/` → a query or DTO has more than ~4 optional pieces
 - `repository.proxy.ts` → a repository needs caching or access control layered on without touching the real implementation
-- `state-machine.ts` → the resource has more than one lifecycle state with transition rules between them
+- `state-machine.ts` → the resource has more than one lifecycle state with transition rules between them; never bundled into `manager.ts` itself
 
 `Singleton` and `Template Method` are app-wide decisions made once in
 `app/core/`, never per-feature.
@@ -126,12 +124,12 @@ trigger conditions above.
 
 The folder shape is the same in every stack; file names, casing and idiom
 follow each ecosystem (`snake_case.py`, `PascalCase.cs`). Each stack has one
-file with its names, gateway, database types, logging setup and security code.
+file with its names, gateway, database types, logging and security code.
 Load the one for the project's backend, never all four:
 
 | Backend | File |
 |---|---|
-| FastAPI, or Python on Azure Functions | `backend-fastapi.md` |
+| FastAPI, or Python on Azure Functions | `backend-fastapi.md` (logging setup: `backend-fastapi-logging.md`) |
 | Hono | `backend-hono.md` |
 | ASP.NET Core + EF Core | `backend-aspnet.md` |
 | Go + Gin + sqlc | `backend-go.md` |
@@ -196,51 +194,10 @@ Load the one for the project's backend, never all four:
   `if` block. This is the one thing `manager.ts` always does — even a
   resource with no lifecycle states still has guards (auth scope,
   idempotency key, input invariants).
-* **state-machine.ts** (optional) → owns transitions when — and only when —
-  the resource actually has more than one lifecycle state (e.g. an order
-  going `pending → paid → shipped → delivered`, or a subscription cycling
-  `trial → active → past_due → canceled`). This is the **State** pattern:
-  each state's allowed transitions and behavior live in one place, so
-  nothing becomes a switch statement covering every state combination.
-  `manager.ts` calls into `state-machine.ts` to ask "is this transition
-  legal from the current state?" as one guard in its chain — it doesn't
-  reimplement the transition logic itself.
-  **Trigger:** add `state-machine.ts` the moment a resource has more than
-  one meaningful lifecycle state with transition rules between them. A
-  resource that's just created/read/updated/deleted with no lifecycle
-  (e.g. a `tags` or `preferences` feature) never needs this file —
-  `manager.ts`'s guard chain alone is enough.
 * **exceptions/** → one file per custom exception, all inheriting a common base exception so they're substitutable for it (Liskov). If which exception gets thrown depends on runtime conditions (e.g. mapping DB error codes to exception classes), that mapping is a **Factory Method**.
 * **responses/** → one file per response DTO. When a response is assembled from several optional pieces, use a **Builder** instead of a constructor with a dozen optional args.
 * **schema/** → one file per input validation schema (Zod / Valibot / Pydantic).
-* **adapters/** → **Adapter**: wrap a third-party SDK or external API (payment gateway, email provider, etc.) behind the interface `service.ts` already expects, so swapping providers never touches business logic.
-* **strategies/** → **Strategy**: an interchangeable algorithm, selected or injected at construction time instead of hardcoded.
-* **factories/** → **Factory Method**: centralizes "which concrete class do I instantiate" decisions (which adapter, which strategy, which exception), so callers depend only on the returned interface, not the concrete type.
-* **events/** → **Observer**: subscribers register against a subject; `service.ts` fires an event without needing to know who's listening.
-* **commands/** → **Command**: wraps a write action as an object with `execute()` / `undo()`, so it can be queued, logged, retried, or reversed.
-  Since `repository.ts` writes are bulk/statement updates by default (see
-  above) and never hand back a tracked entity to diff against, `undo()`
-  has nothing to reverse to unless something captured the "before" state
-  first. A command that needs `undo()` must read (detached) and store the
-  prior values itself, as an explicit step in `execute()`, before issuing
-  the update — the repository will not do this for it. A command with no
-  meaningful `undo()` (most of them) skips this and just calls the bulk
-  update directly.
-* **builders/** → **Builder**: step-by-step assembly of complex queries or DTOs, instead of one large call site.
-
-### Patterns that live outside the feature folder
-
-* **Singleton** → `app/core/db.ts` and `app/core/config.ts`. One connection pool and one config instance, globally accessible — this is app-wide, not per-feature, so it doesn't belong inside `app/api/<feature_name>/`.
-* **Template Method** → `app/core/base-repository.ts` and `app/core/base-service.ts` fix the skeleton (e.g. validate → authorize → execute → respond); each feature's `repository.ts` / `service.ts` overrides just the feature-specific steps.
-* **Facade** → doesn't need its own file; `service.ts` already plays this role over the repository/adapters/strategies, and `manager.ts` plays it over `service.ts` + guards.
-
-## SOLID principles
-
-* **S (Single Responsibility)** → each file/class has one reason to change; route handles HTTP, service handles logic, repository handles data, manager handles guards, state-machine handles lifecycle transitions. Patterns reinforce this by giving cross-cutting concerns their own file (adapters, strategies, decorators) instead of piling them into an existing layer.
-* **O (Open/Closed)** → extend behavior via new classes or handlers, not by modifying existing ones. This is exactly what Strategy, Factory Method, Chain of Responsibility, and Decorator buy you: a new payment provider, guard, or middleware is a new file, not an edited one.
-* **L (Liskov Substitution)** → subtypes (custom exceptions, adapters, strategies) must be substitutable for their base types without breaking behavior. Every exception in `exceptions/` extends a shared base exception; every adapter in `adapters/` implements the same interface the service expects.
-* **I (Interface Segregation)** → keep interfaces/contracts small and focused; no class should be forced to implement methods it doesn't use. Adapters and strategies should expose only the methods `service.ts` actually calls.
-* **D (Dependency Inversion)** → depend on abstractions, not concretions; inject repositories, adapters, and strategies rather than instantiating them directly inside a class. `service.ts` and `manager.ts` receive their dependencies via constructor/factory, never `new` them inline.
+* **Optional folders** (`state-machine.ts`, `adapters/`, `strategies/`, `factories/`, `events/`, `commands/`, `builders/`) → what goes in each is in `backend-patterns.md`. Load it once a trigger condition above is met.
 
 ## Transactions & unit of work
 
@@ -364,19 +321,3 @@ Apply these on top of the folder structure above. Most are either a naming/schem
   more than once; `app/core/` is for things every feature depends on
   structurally (auth, envelope, db), not for avoiding duplication between
   two features.
-
-## Guidance on applying patterns
-
-Not every feature needs every pattern. (See the "don't force it" note and
-trigger conditions at the top of this document.) As a rule of thumb:
-
-* Every feature gets: `route.ts`, `model.ts`, `repository.ts`, `service.ts`, `manager.ts`, `exceptions/`, `responses/`, `schema/` (the original core).
-* Add `adapters/` the moment the feature talks to an external API/SDK.
-* Add `strategies/` the moment business logic branches on a "type" or "mode" in more than one place.
-* Add `factories/` the moment you have more than one adapter/strategy/exception and need runtime selection logic.
-* Add `events/` the moment a state change needs to trigger side effects that aren't part of the core transaction.
-* Add `commands/` the moment a write action needs to be queued, retried, or undone.
-* Add `builders/` the moment a query or DTO has more than ~4 optional pieces.
-* Add `repository.proxy.ts` the moment a repository needs caching or an access-control check layered on top without touching the real implementation.
-* Add `state-machine.ts` the moment the resource has more than one lifecycle state with transition rules — never bundle this into `manager.ts` itself.
-* `Singleton` and `Template Method` are app-wide decisions made once in `app/core/`, not per-feature.

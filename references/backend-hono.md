@@ -89,7 +89,7 @@ export const rootLogger = pino({
   base: { service: config.service, env: config.env, version: config.version },
   timestamp: () => `,"ts":"${new Date().toISOString()}"`,
   formatters: { level: (label) => ({ level: label }) },
-  redact: {   // security-topics.md §7 never-log list
+  redact: {   // security-errors-logging.md §7 never-log list
     paths: ['password', 'otp', 'token', 'access_token', 'refresh_token', 'secret', 'card_number', 'cvv',
             '*.password', '*.token', '*.secret', 'headers.authorization', 'headers.cookie'],
     censor: '***',
