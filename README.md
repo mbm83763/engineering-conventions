@@ -73,7 +73,8 @@ To update, pull the repo. Claude Code reads the skill fresh at the start of each
 SKILL.md                    always-apply rules + routing table (the entry point)
 global/CLAUDE.md            Environment Restrictions to copy into ~/.claude/CLAUDE.md
 references/                 one file per area; loaded only when the task needs it
-  backend-*.md              architecture, Azure Functions, database, logging
+  backend-*.md              rules: architecture, database, logging, Azure Functions
+  backend-<stack>.md        one per stack (fastapi, hono, aspnet, go): gateway, types, logging setup, security code
   frontend-*.md             data layer, UI and interaction, app shell, UX laws
   mobile-android.md         Kotlin + Compose, Keystore, BLE, OWASP Mobile Top 10
   mobile-flutter.md         Flutter + Riverpod, secure storage, iOS ATS, BLE, codegen, OWASP Mobile Top 10
@@ -90,6 +91,7 @@ references/                 one file per area; loaded only when the task needs i
 templates/tracking-plan.md  the tracking plan a project copies to docs/tracking-plan.md
 templates/worst-case-data.md values that break UI, copied into web and Flutter test fixtures
 scripts/                    check-refs.mjs, contrast.mjs (+ tests)
+tests/templates/            runs the backend stack files' request-log code on the newest framework versions
 evals/                      behaviour cases and trigger queries
 docs/images/                the illustrations in this README
 pentest-kali/               authorized-pentest skill (cyber branch only — see below)
@@ -128,9 +130,13 @@ All are Node with no dependencies.
 
 Tests: `node --test scripts/*.test.mjs`.
 
+`node tests/templates/run.mjs <fastapi|functions|hono|aspnet|go>` copies the logging setup and request middleware out of a backend stack file, runs them in a small app on the newest framework versions, and checks that every stack writes the same log lines. It downloads packages and writes only to `tests/templates/.build/`.
+
+The **Checks** workflow runs all of this on every pull request and every Monday.
+
 ## Evals
 
-`evals/` holds thirteen behaviour cases in the `claude plugin eval` format, plus 36 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
+`evals/` holds seventeen behaviour cases in the `claude plugin eval` format, plus 36 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
 
 ![With the skill 9 of 11 graders passed, without it 8 of 11; the two with-skill failures were judge truncation and passed on re-run](docs/images/eval-results.svg)
 
@@ -171,5 +177,5 @@ The four cost $11.86 together. The Android baseline lost a point both times for 
 1. Change the reference file that owns the topic, and add a **Flags** line if reviewers should catch the problem.
 2. If the change adds a new area, add a routing line in `SKILL.md`.
 3. Add or update an eval case: copy a folder in `evals/`, change the prompt, and write one checkable statement per grader file.
-4. Run `node scripts/check-refs.mjs` and `node --test scripts/*.test.mjs`; both must pass. Cite another file's section as `file.md` §N, with the full file name, never a shortened one.
+4. Run `node scripts/check-refs.mjs` and `node --test scripts/*.test.mjs`; both must pass. After changing a backend stack file's logging code, also run `node tests/templates/run.mjs <stack>`. Cite another file's section as `file.md` §N, with the full file name, never a shortened one.
 5. Open a pull request. Never commit straight to `main`; the formats are in `references/git-and-release.md`.

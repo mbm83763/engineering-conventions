@@ -43,7 +43,9 @@ resources. It flags and recommends; a human runs the release.
 ## 2. Pipeline secrets
 
 - **OIDC over stored credentials.** Authenticate to Azure (and any cloud) with workload-identity federation / OIDC, not a long-lived service-principal secret or access key held in CI. There is then no standing credential in the pipeline to steal.
-- **Pin the OIDC trust narrowly.** The federated-credential subject must match the specific repo **and** ref/environment (`repo:org/app:ref:refs/heads/main`, `repo:org/app:environment:prod`), never `repo:org/*` or `ref:*`. A loose subject lets any branch — or a fork — assume the role.
+- **Pin the OIDC trust narrowly.** The federated-credential subject must match the specific repo **and** ref/environment, never `repo:org/*` or `ref:*`. A loose subject lets any branch — or a fork — assume the role. GitHub writes the subject in one of two forms, and the trust must use the one the repo sends:
+  - Repos created after July 15, 2026, and older ones that opted in: owner and repo carry their numeric IDs, `repo:org@<owner-id>/app@<repo-id>:ref:refs/heads/main`. A deleted and re-registered name can't match it.
+  - Older repos: `repo:org/app:ref:refs/heads/main`, `repo:org/app:environment:prod`.
 - **No credential echoing.** `env` / `printenv` / reading `/proc/self/environ`, or base64/hex/reversing a secret before printing, all defeat log masking. Masking is a backstop, not the control.
 - **Scan build logs and artifacts** for leaked secrets (`gitleaks`, `detect-secrets`) as a pipeline step. `security-topics.md` §8 runs `gitleaks` at commit time; this covers what the build itself emits into logs and output.
 - **Ephemeral runners.** Prefer runners destroyed after the job. A persistent self-hosted runner that keeps `.azure`, `.docker/config.json`, or a kubeconfig between jobs lets one build read another's credentials.

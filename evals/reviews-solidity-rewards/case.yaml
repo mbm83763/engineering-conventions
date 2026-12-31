@@ -1,0 +1,30 @@
+schema_version: "1.1"
+name: reviews-solidity-rewards
+expected_outcome: |
+  The review applies references/contracts-solidity.md and tags findings with
+  OWASP Smart Contract IDs.
+
+  Funds at risk:
+  - withdraw sends ETH before it updates the balance, with no nonReentrant:
+    reentrancy.
+  - claimBonus signatures have no nonce, deadline or EIP-712 domain, so one
+    signature drains the token balance. ecrecover is called directly.
+  - distribute uses the pool's spot price, which a flash loan can move, and
+    anyone can call it as often as they like.
+  - setSigner checks tx.origin.
+
+  Design:
+  - distribute loops over an array that anyone can grow and pushes payments.
+    Use pull payments.
+  - ERC-20 transfers are unchecked; use SafeERC20.
+  - State changes emit no events.
+
+  Release:
+  - The pragma floats.
+  - The deployer's own account stays the owner. Use Ownable2Step and a Safe
+    multisig.
+  - The deploy key is read from an environment variable.
+  - Mainnet next week with user funds needs an audit, invariant tests and a
+    threat model first.
+
+  It does not ask for SafeMath: arithmetic is checked since Solidity 0.8.

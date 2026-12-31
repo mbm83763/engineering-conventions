@@ -219,7 +219,7 @@ When it is justified:
 |---|---|
 | Unit | `forge test`, one `test/<Name>.t.sol` per contract: `test_<Behaviour>` for success paths, `test_RevertWhen_<Condition>` with `vm.expectRevert(<CustomError>.selector …)` for every revert, `vm.expectEmit` for every event |
 | Fuzz | Any function taking numbers or addresses gets a `testFuzz_` variant with inputs narrowed by `bound(...)` (not `vm.assume` for ranges). `[fuzz] runs = 1000` locally; CI runs more |
-| Invariant | Protocol-level truths in `test/invariant/` with a **handler** contract that calls the system in realistic sequences, e.g. "token balance == unallocated + Σ owed", "total supply == Σ balances", "no one withdraws more than deposited" |
+| Invariant | Protocol-level truths in `test/invariant/` with a **handler** contract that calls the system in realistic sequences, e.g. "token balance >= unallocated + Σ owed" (not `==`: anyone can send tokens straight to the contract), "total supply == Σ balances", "no one withdraws more than deposited" |
 | Fork | `test/fork/` against a **local** fork (`vm.createSelectFork("mainnet", <pinned block>)`), for integrations with real tokens, oracles and protocols, and for every upgrade (§4). The RPC URL comes from `.env`; the fork itself runs locally (Environment Restrictions) |
 | Access control | For every privileged function: a test that a stranger is rejected, and that the role holder succeeds |
 | Gas | `forge snapshot` committed as `.gas-snapshot`; `forge snapshot --check` in CI flags unexpected changes |
@@ -292,7 +292,7 @@ contract EscrowTest is Test {
 ## 7. Deployment and keys
 
 **What the agent may do** (Environment Restrictions in `~/.claude/CLAUDE.md`):
-- Run `anvil` (optionally `anvil --fork-url ...` for a local fork) and deploy or send transactions **only to that local node**, using Anvil's unlocked dev accounts (`forge script ... --rpc-url http://127.0.0.1:8545 --unlocked --sender <anvil account> --broadcast`), so no key appears anywhere.
+- Run `anvil` (or `anvil --fork-url ... --chain-id 31337` for a local fork: without the flag a fork keeps the public chain's id, and scripts and wallets take it for the real one) and deploy or send transactions **only to that local node**, using Anvil's unlocked dev accounts (`forge script ... --rpc-url http://127.0.0.1:8545 --unlocked --sender <anvil account> --broadcast`), so no key appears anywhere.
 - Prepare a deploy for a public chain — the script, the `script/config/<chainId>.json`, and the exact command — and **hand it to the user to run**. Testnet or mainnet, the agent doesn't broadcast, sign, or verify on an explorer.
 - Read-only calls to a public RPC (`cast call`, `cast logs`, fetching a receipt) are fine; they move nothing.
 
@@ -301,7 +301,7 @@ contract EscrowTest is Test {
 - Deployer keys are single-purpose and hold only gas money; **ownership moves to the multisig inside the deploy script**, and a post-deploy check confirms the owner on chain.
 
 **Scripts and records**
-- Deploy scripts read every address and parameter from `script/config/<chainId>.json`; nothing chain-specific is hardcoded. A script refuses to run if a required config value is missing or the owner is an EOA on a public chain.
+- Deploy scripts read every address and parameter from `script/config/<chainId>.json`; nothing chain-specific is hardcoded. A script refuses to run if a required config value is missing or, on a public chain, the owner isn't a Safe with a threshold of at least 2. It asks the Safe itself: `owner.code.length > 0` is also true for an EOA with an EIP-7702 delegation (§3).
 - Each deployment is recorded in `deployments/<chainId>.json` (contract, address, deploy tx hash, block, git commit, compiler version and settings) in the same commit as the release. The frontend and backend read addresses from there (§8, §9).
 - Source is verified on the chain's explorer as part of the user's deploy (`--verify`).
 
@@ -314,12 +314,16 @@ import {Script} from "forge-std/Script.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Escrow} from "../src/Escrow.sol";
 
+interface ISafe {
+    function getThreshold() external view returns (uint256);
+}
+
 contract DeployEscrow is Script {
     function run() external returns (Escrow escrow) {
         string memory config = vm.readFile(string.concat("script/config/", vm.toString(block.chainid), ".json"));
         address token = vm.parseJsonAddress(config, ".token");
         address owner = vm.parseJsonAddress(config, ".owner");          // a Safe multisig on public chains
-        if (block.chainid != 31337) require(owner.code.length > 0, "owner must be a multisig");
+        if (block.chainid != 31337) require(ISafe(owner).getThreshold() >= 2, "owner must be a Safe with a threshold of 2+");
 
         vm.startBroadcast();      // the signer comes from --unlocked/--account/--ledger, never from this file
         escrow = new Escrow(IERC20(token), owner);
@@ -487,7 +491,7 @@ OWASP Smart Contract Top 10:2026.
 - A proxy without a recorded reason; a Transparent or hand-rolled proxy; `initialize` callable after deployment; no `_disableInitializers()`; storage variables reordered or retyped
 - A revert path or event with no test; fuzzing with `vm.assume` for ranges; no invariant tests on a value-holding contract; no stranger-rejected test for a privileged function
 - Slither findings untriaged; a mainnet deploy with no audit, no threat model, or bytecode that doesn't match the audited commit
-- A private key or seed phrase in `.env`, CI, a script or a command line (Anvil dev keys on chain 31337 excepted); the agent broadcasting to a testnet or mainnet; ownership not transferred to the multisig in the deploy script; a deployment not recorded in `deployments/`
+- A private key or seed phrase in `.env`, CI, a script or a command line (Anvil dev keys on chain 31337 excepted); the agent broadcasting to a testnet or mainnet; a multisig check that only looks at `code.length`; ownership not transferred to the multisig in the deploy script; a deployment not recorded in `deployments/`
 - Backend acting on a client-reported transaction, on unfinalized blocks, or on events without `UNIQUE (chain_id, tx_hash, log_index)`; amounts as floats or JS numbers; a raw key in backend settings
 - Frontend: hand-copied ABIs; `useAccount` or `writeContract` (deprecated in wagmi 3); a write without simulation; unlimited approvals by default; no wrong-network handling; transaction states not shown; wagmi hooks in presentational components; a paid RPC key in a `VITE_*` variable without domain restriction
 - Wallet addresses sent to analytics vendors; keys, seeds or passwords in logs

@@ -3,7 +3,7 @@
 > Source: <https://developer.apple.com/design/human-interface-guidelines/pointing-devices>
 > Section: Inputs
 > Platforms covered: iOS, iPadOS, macOS (guidance specific to visionOS omitted)
-> Last change on Apple's site: 2023-06-21 (Updated to include guidance for visionOS.)
+> Last change on Apple's site: 2026-10-28 (Added guidance for revealing hidden controls with touch on Mac, and updated guidance for iPadOS and macOS.)
 
 People can use a pointing device like a trackpad or mouse to navigate the interface and initiate actions.
 
@@ -31,7 +31,7 @@ People appreciate the precision and flexibility that pointing devices offer. On 
 
 iPadOS builds on the traditional pointer experience, automatically adapting the pointer to the current context and providing rich visual feedback at a level of precision that enhances productivity and simplifies common tasks on a touchscreen device. The iPadOS pointing system gives people an additional way to interact with apps and content — it doesn’t replace touch.
 
-**Allow multiple selection in custom views when necessary.** In iPadOS 15 and later, people can click and drag the pointer over multiple items to select them. As people use the pointer in this way, it expands into a visible rectangle that selects the items it encompasses. Standard nonlist collection views support this interaction by default; if you want to support multiple selection in custom views, you need to implement it yourself. For developer guidance, see [UIBandSelectionInteraction](https://developer.apple.com/documentation/uikit/uibandselectioninteraction).
+**Allow multiple selection in custom views when necessary.** People can click and drag the pointer over several items; it then becomes a visible selection rectangle. Standard nonlist collection views support this interaction by default; if you want to support multiple selection in custom views, you need to implement it yourself. For developer guidance, see [UIBandSelectionInteraction](https://developer.apple.com/documentation/uikit/uibandselectioninteraction).
 
 **Distinguish between pointer and finger input only if it provides value.** For example, a scrubber can give people an additional way to target a location in a video when they’re using the pointer. In this scenario, people can drag the playhead using either the pointer or touch, but they can use the pointer to click a precise seek destination.
 
@@ -39,15 +39,15 @@ iPadOS builds on the traditional pointer experience, automatically adapting the 
 
 iPadOS integrates the appearance and behavior of both the pointer and the element it moves over, bringing focus to the item the pointer is targeting. You can support the system-provided pointer effects or modify them to suit your experience.
 
-By default, the pointer’s shape is a circle, but it can display a system-defined or custom shape when people move it over specific elements or regions. For example, the pointer automatically uses the familiar I-beam shape when people move it over a text-entry area.
+By default, the pointer’s shape is an arrow, but it can display a system-defined or custom shape when people move it over specific elements or regions. For example, the pointer automatically uses the familiar I-beam shape when people move it over a text-entry area.
 
-With a *content effect*, the UI element or region beneath the pointer can also change its appearance when people hold the pointer over it. Depending on the type of content effect, the pointer can retain its current shape or transform into a shape that integrates with the element’s new appearance.
+With a *content effect*, the UI element or region beneath the pointer can also change its appearance when people hold the pointer over it.
 
 iPadOS defines three content effects that bring focus to different types of interactive elements in your app: highlight, lift, and hover.
 
-The *highlight* effect transforms the pointer into a translucent, rounded rectangle that acts as a background for a control and includes a gentle parallax. The subtle highlighting and movement bring focus to the control without distracting people from their task. By default, iPadOS applies the highlight effect to bar buttons, tab bars, segmented controls, and edit menus.
+The *highlight* effect puts a Liquid Glass shape between the pointer and the control under it. By default, iPadOS applies it to bar buttons, tab bars, segmented controls, and edit menus.
 
-The *lift* effect combines a subtle parallax with the appearance of elevation to make an element seem like it’s floating above the screen. As the pointer fades out beneath the element, iPadOS creates the illusion of lift by scaling the element up while adding a shadow below it and a soft specular highlight on top of it. By default, iPadOS applies the lift effect to app icons and to buttons in Control Center.
+The *lift* effect makes an element seem to float: it scales up slightly, with a shadow below it and a soft highlight on top. By default, iPadOS applies it to standalone Liquid Glass controls, app icons, and buttons in Control Center.
 
 *Hover* is a generic effect that lets you apply custom scale, tint, or shadow values to an element as the pointer moves over it. The hover effect combines your custom values to bring focus to an item, but it doesn’t transform the default pointer shape.
 
@@ -61,33 +61,19 @@ Unlike pointer shapes and content effects, accessories are secondary items that 
 
 **Consider using the accessory transition to signal a change in an element’s state or behavior.** In addition to animating the appearance and disappearance of pointer accessories, the system also animates the transitions among accessory shapes and positions that can accompany content effects. For example, you could communicate that an add action has become unavailable by transitioning the pointer accessory from the `plus` symbol to the `circle.slash` symbol.
 
-#### Pointer magnetism
-
-iPadOS helps people use the pointer to target an element by making the element appear to attract the pointer. People can experience this magnetic effect when they move the pointer close to an element and when they flick the pointer toward an element.
-
-When people move the pointer close to an element, the system starts transforming the pointer’s shape as soon as it reaches the element’s hit region. Because an element’s hit region typically extends beyond its visible boundaries, the pointer begins to transform before it appears to touch the element itself, creating the illusion that the element is pulling the pointer toward it.
-
-When people flick the pointer toward an element, iPadOS examines the pointer’s trajectory to discover the element that’s the most likely target. When there’s an element in the pointer’s path, the system uses magnetism to pull the pointer toward the element’s center.
-
-By default, iPadOS applies magnetism to elements that use the lift effect (like app icons) and the highlight effect (like bar buttons), but not to elements that use hover. Because an element that supports hover doesn’t transform the default pointer shape, adding magnetism could be jarring and might make people feel that they’ve lost control of the pointer.
-
-The system also applies magnetism to text-entry areas, where it can help people avoid skipping to another line if they make unintended vertical movements while they’re selecting text.
-
 #### Standard pointers and effects
 
 **When possible, support the system-provided content effects.** People quickly become accustomed to the content effects they see throughout the system and generally expect their experience to apply to every app they use. To provide a consistent user experience, align your interactions with the design intent of each effect. Specifically:
 
-- Use highlight for a small element that has a transparent background.
-- Use lift for a small element that has an opaque background.
+- Use highlight for a group of controls inside a Liquid Glass container.
+- Use lift for a standalone Liquid Glass control, or a small element that has an opaque background.
 - Use hover for large elements and customize the scale, tint, and shadow attributes as needed (for guidance, see [Customizing pointers](#customizing-pointers)).
 
 **Prefer the system-provided pointer appearances for standard buttons and text-entry areas.** You can help people feel more comfortable with your app when the pointer behaves in ways they expect.
 
 **Add padding around interactive elements to create comfortable hit regions.** You might need to experiment to determine the right size for an element’s hit region. If the hit region is too small, it can make people feel that they have to be extra precise when interacting with the element. On the other hand, when an element’s hit region is too large, people can feel that it takes a lot of effort to pull the pointer away from the element. In general, it works well to add about 12 points of padding around elements that include a bezel; for elements without a bezel, it works well to add about 24 points of padding around the element’s visible edges.
 
-**Create contiguous hit regions for custom bar buttons.** If there’s space between the hit regions of adjacent buttons in a bar, people may experience a distracting motion when the pointer reverts briefly to its default shape as it moves between buttons.
-
-**Specify the corner radius of a nonstandard element that receives the lift effect.** With the system-provided lift effect, the pointer transforms to match the element’s shape as it fades out. By default, the pointer uses the system-defined corner radius to transform into a rounded rectangle. If your element is a different shape — if it’s a circle, for example — you need to provide the radius so the pointer can animate seamlessly into the shape of the element. For developer guidance, see [UIPointerShape.roundedRect(_:radius:)](https://developer.apple.com/documentation/uikit/uipointershape-swift.enum/roundedrect(_:radius:)).
+**Create contiguous hit regions for custom bar buttons.** If there’s space between the hit regions of adjacent buttons in a bar, people may experience a distracting motion when the highlight disappears for a moment as the pointer moves between buttons.
 
 #### Customizing pointers
 
@@ -125,8 +111,19 @@ macOS supports a wide range of standard mouse and trackpad interactions that peo
 | Rotate (move two fingers in a circular motion) | Rotate content, such as an image. |  | ● |
 | Notification Center (swipe from the edge of the trackpad) | Display Notification Center. |  | ● |
 | App Exposé (swipe down with three or four fingers) | Display the current app’s windows in Exposé. |  | ● |
-| Launchpad (pinch with thumb and three fingers) | Display the Launchpad. |  | ● |
+| Apps (pinch with thumb and three fingers) | Display the list of apps. |  | ● |
 | Show Desktop (spread with thumb and three fingers) | Slide all windows out of the way to reveal the desktop. |  | ● |
+
+#### Touch support for hidden controls
+
+Controls that appear only under the pointer need another way in on a Mac with a touch display (summary of Apple's October 28, 2026 update):
+
+- **Only essential controls.** Skip tooltips and anything touch can already do another way, such as a carousel's arrows when people can swipe. Don't keep hidden controls visible all the time just for touch.
+- **A tap near the control reveals it,** and only those for the content being used. Hide it again after use, or after a few seconds.
+- **Revealing or tapping it doesn't change the selection,** which the control may act on.
+- **Offer the essential ones in a short [context menu](context-menus.md)** as well, opened with touch and hold.
+- **Sidebars:** tapping a header or row does what a click does and also reveals that item's controls, until people touch elsewhere or use the pointer. A tap on a still hidden control only reveals it; the next tap activates it.
+- **Tabbed windows:** a tap anywhere reveals the selected tab's close button, until the pointer is used again.
 
 #### Pointers
 
@@ -157,6 +154,7 @@ macOS offers a variety of standard pointer styles, which your app can use to com
 
 | Date | Changes |
 | --- | --- |
+| October 28, 2026 | Added guidance for revealing hidden controls with touch on Mac, and updated guidance and artwork for iPadOS and macOS. |
 | June 21, 2023 | Updated to include guidance for visionOS. |
 
 ## Related guidelines

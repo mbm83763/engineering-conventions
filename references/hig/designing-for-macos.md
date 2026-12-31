@@ -3,6 +3,7 @@
 > Source: <https://developer.apple.com/design/human-interface-guidelines/designing-for-macos>
 > Section: Getting started
 > Platforms covered: macOS
+> Last change on Apple's site: 2026-10-28 (Added guidance for touch input.)
 
 People rely on the power, spaciousness, and flexibility of a Mac as they perform in-depth productivity tasks, view media or content, and play games, often using several apps at once.
 
@@ -12,9 +13,9 @@ As you begin designing your app or game for macOS, start by understanding the fu
 
 **Display.** A Mac typically has a large, high-resolution display, and people can extend their workspace by connecting additional displays, including their iPad.
 
-**Ergonomics.** People generally use a Mac while they’re stationary, often placing the device on a desk or table. In the typical use case, the viewing distance can range from about 1 to 3 feet.
+**Ergonomics.** People generally use a Mac while they’re stationary, often placing the device on a desk or table. On a Mac with a touch display they reach forward to touch it, so touch is for brief, deliberate actions, not sustained work.
 
-**Inputs.** People expect to enter data and control the interface using any combination of input modes, such as physical [Keyboards](keyboards.md), [Pointing devices](pointing-devices.md), [Game controls](game-controls.md), and [Siri](siri.md).
+**Inputs.** The [keyboard](keyboards.md) and a [pointing device](pointing-devices.md) are the main inputs. People also use [gestures](gestures.md) on a trackpad or a touch display, [Siri](siri.md), Voice Control, and [game controls](game-controls.md).
 
 **App interactions.** Interactions can last anywhere from a few minutes of performing some quick tasks to several hours of deep concentration. People frequently have multiple apps open at the same time, and they expect smooth transitions between active and inactive states as they switch from one app to another.
 
@@ -33,5 +34,6 @@ Great Mac experiences integrate the platform and device capabilities that people
 - Let people resize, hide, show, and move your windows to fit their work style and device configuration, and support full-screen mode to offer a distraction-free context.
 - Use the menu bar to give people easy access to all the commands they need to do things in your app.
 - Help people take advantage of high-precision input modes to perform pixel-perfect selections and edits.
+- Support the standard gestures on trackpads and on Macs with a touch display. For touch, enlarge tap targets and let controls expand when touched, but keep the size and density of the controls as they are for keyboard and pointer.
 - Handle keyboard shortcuts to help people accelerate actions and use keyboard-only work styles.
 - Support personalization, letting people customize toolbars, configure windows to display the views they use most, and choose the colors and fonts they want to see in the interface.

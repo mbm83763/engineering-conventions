@@ -16,7 +16,8 @@
  *   border on background                              shown, not enforced (decorative divider)
  *   --pair fg:bg[:min]                                 4.5:1 unless min is given
  *
- * Also fails when a colour token on :root has no .dark override (frontend-ui-interaction.md §7).
+ * Also fails when a colour token on :root has no .dark override (frontend-ui-interaction.md §7), and
+ * when there is no pair to check at all. A colour token that is in no pair is named in a note.
  * Read-only, no network, no dependencies. Exit 0 when every pair passes, 1 otherwise.
  */
 
@@ -204,6 +205,11 @@ export function checkCss(css, extraPairs = []) {
     }
   }
 
+  if (pairs.length === 0) failures.push('no pair to check: no --background/--foreground or --X/--X-foreground on :root or .dark');
+  const covered = new Set(pairs.flatMap((p) => [p.fg, p.bg]));
+  const unchecked = [...light].filter(([name, value]) => looksLikeColour(value) && !covered.has(name.slice(2))).map(([name]) => name);
+  if (unchecked.length) notes.push(`not checked, in no pair: ${unchecked.join(', ')} (add a -foreground token or --pair fg:bg)`);
+
   const modes = [['light', light]];
   if (dark.size) modes.push(['dark', new Map([...light, ...dark])]);
   for (const [mode, vars] of modes) {
@@ -211,7 +217,7 @@ export function checkCss(css, extraPairs = []) {
     const base = mode === 'dark' ? { rgb: [0, 0, 0], alpha: 1 } : { rgb: [1, 1, 1], alpha: 1 };
     for (const p of pairs) {
       try {
-        let page = colour('background');
+        let page = vars.has('--background') ? colour('background') : base;
         if (page.alpha < 1) page = over(page, base);
         let bg = colour(p.bg);
         if (bg.alpha < 1) bg = over(bg, page);

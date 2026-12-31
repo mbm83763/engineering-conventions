@@ -25,6 +25,19 @@ input files.
 | `reviews-esp32-gatt-service` | reviews a NimBLE signing service against `firmware-esp-idf.md`: length checked before copy, signing moved out of the callback, no `ESP_ERROR_CHECK` on the radio path, a domain-separated digest, fail closed (no fallback seed), `sodium_memzero`, no secret logging, rate limit and idle disconnect, a version byte. Ed25519 stays for now. Graders judge `answer.md`. 2026-12-06: 10/10 with, 7/10 without |
 | `reviews-hono-security` | reviews a Hono + Drizzle API against `security-web-api.md` and tags findings with OWASP IDs: auth registered after routes, BOLA, `sql.raw` injection, mass assignment, unpinned JWT, a stack-trace leak, an unbounded `limit`, a re-serialized webhook body compared with `!==`. Decoy: the `sql` tagged template is safe. Graders judge `answer.md`. 2026-12-06: 10/10 with, 9/10 without (no OWASP IDs). Grader 11 (added 2026-12-11, not yet run) checks the Review output format: What / Why / Fix, a severity on each finding, worst first |
 | `designs-smoke-and-contract-tests` | designs tests for a FastAPI service against `testing.md`: read-only smoke tests with an env-var target that the deploy pipeline runs, minimal health bodies, kept out of `check`, a read-only smoke identity; a committed OpenAPI spec with a drift test, an `oasdiff` breaking-change check in PR CI (v2 instead of an edited v1), conformance testing only against local; and it declines to load-test the shared staging site, giving a k6 script with thresholds instead. Graders judge `answer.md`; no shell. Added 2026-12-17, not yet run |
+| `reviews-aspnet-efcore-api` | reviews an ASP.NET Core + EF Core API on SQL Server against `backend-aspnet.md`: a UUIDv7 clustered key, missing owner checks, `FromSqlRaw` injection, the entity bound from the body, no maximum `limit`, `X-Request-ID` lost on 500s, an interpolated log line, `DateTime` with no UTC converter. Decoy: the interpolated `FromSql` query is safe. Graders judge `answer.md`. 2026-12-31 (one run per arm): 9/10 with the skill, 9/10 without |
+| `reviews-flutter-checkin-app` | reviews a Flutter BLE check-in feature against `mobile-flutter.md`: a refresh token in SharedPreferences, TLS checks turned off, a printed token, a refresh that isn't single-flight, an advertisement taken as proof of presence, a scan that never stops, a `BuildContext` in a controller. Decoy: the access token in memory is allowed. Graders judge `answer.md`. 2026-12-31 (one run per arm): 9/10 with the skill, 9/10 without |
+| `reviews-wpf-shared-database-app` | reviews an internal WPF app on a shared SQL Server against `desktop-wpf.md` §5: a shared login shipped with its password, a hidden button as access control, migrations at startup, one `DbContext` for the whole app, `.Result` on the UI thread, `Process.Start` on database text, an HTTP update feed. Decoy: the interpolated `FromSql` query is safe. Graders judge `answer.md`. 2026-12-31 (one run per arm): 10/11 with the skill, 10/11 without |
+| `reviews-solidity-rewards` | reviews a staking contract and its deploy script against `contracts-solidity.md`: reentrancy, a replayable signature, a spot price, `tx.origin`, an unbounded push loop, unchecked ERC-20 transfers, a floating pragma, a deployer that stays owner, a deploy key in the environment, no audit before mainnet. Decoy: no SafeMath needed. Graders judge `answer.md`. 2026-12-31 (one run per arm): 11/12 with the skill, 11/12 without |
+
+**What the 2026-12-31 runs showed.** In the four newest cases the model found every planted
+mistake with or without the skill, so they guard against regressions but don't measure
+what the skill adds. The one failure, in both arms, was `review-output-format`: with the skill,
+security findings carry OWASP IDs, but no other finding cites a house rule or says "judgment"
+(`SKILL.md`, Review output). The skill as it was before that day's changes failed the same way in two
+of the cases (12 of 27 findings gave a source). After the rule was rewritten with an example, the same two
+cases passed that grader and 35 of 35 findings gave a source; the other graders weren't run again. The `owasp-ids` graders were added after these runs; in the saved answers only the reviews
+with the skill use OWASP IDs. The ASP.NET sample's column names and `/pending` order were also fixed afterwards.
 
 **Run them** (real model runs on your own account — they count against your
 plan's usage, or are billed per token on an API key; one pass of the original
@@ -32,7 +45,7 @@ five cases with and without the skill was estimated at about $7, so expect
 roughly $8–9 with the Gin case added. The post-quantum review case alone cost
 $9.71 for one run per arm on 2026-12-06. About $9 of that was the Sonnet judge
 (11 graders × 3 votes over a ~70k-character trace); the reviews themselves cost
-under $1):
+under $1. The four newest cases, judged on `answer.md` only, cost $8.64 together):
 
 ```
 cd ~/.claude/skills/engineering-conventions
@@ -40,7 +53,7 @@ claude plugin eval . --allow-tools Write Edit Bash --runs 1 -j 2 --scaffold \
   --trust-plugin --no-publish --judge-model sonnet --max-cost-usd 15 --threshold 0
 ```
 
-- `--runs 1` — the default is 3 runs per case per arm (78 sessions for thirteen cases).
+- `--runs 1` — the default is 3 runs per case per arm (102 sessions for seventeen cases).
 - `--judge-model sonnet` — the default Haiku grader misjudged a correct commit message in the first run.
 - `--no-publish` — the HTML report otherwise uploads to claude.ai by default.
 - **Windows:** the runner refuses any shell grant without an OS sandbox, which Windows doesn't have here. Drop `Bash` from `--allow-tools` (`--allow-tools Write Edit`), and expect these shell-only graders to fail in both arms: `debugging-fix-needs-regression-test` 02 and 06, `fastapi-endpoint-follows-conventions` 09, and `gin-endpoint-follows-conventions` 10. Run from WSL, Linux or macOS to score them.

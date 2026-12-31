@@ -52,7 +52,7 @@ a computed number (derived metric).
 | `schema_version` | integer | Yes | Per event type. Bumped on breaking change |
 | `sequence` | integer | Optional | Per-case monotonic tiebreaker when timestamps collide |
 | `source_system` | string | When several systems emit | Origin of the event |
-| `traffic_class` | enum | Recommended | `external`, `internal`, `test`, `synthetic`. Flag, don't drop |
+| `traffic_class` | enum | Yes | `external`, `internal`, `test`, `synthetic`. Flag, don't drop |
 | `properties` | JSON object | Optional | Typed, allow-listed, documented in the tracking plan |
 
 Rules:
@@ -87,7 +87,7 @@ consumer.
 
 In the house this is **two tables** following `backend-database.md`:
 - an **append-only history** (`business_event`): the app identity gets `INSERT, SELECT` only (§6 there); corrections are new events, never updates;
-- a **mutable outbox** (`business_event_outbox`): the relay identity gets `SELECT, UPDATE` on it.
+- a **mutable outbox** (`business_event_outbox`): the relay identity gets `SELECT, UPDATE` on it, and `SELECT` on `business_event`, where the payload is.
 
 Prefix both with the app name when the database is shared. SQL Server:
 
@@ -99,8 +99,11 @@ CREATE TABLE business_event (
     activity_name      NVARCHAR(100)     NOT NULL,
     outcome            NVARCHAR(32)      NULL,
     actor_type         NVARCHAR(32)      NULL,
+    actor_id           NVARCHAR(64)      NULL,
     reason_code        NVARCHAR(64)      NULL,
-    traffic_class      NVARCHAR(16)      NOT NULL CONSTRAINT DF_business_event_traffic_class DEFAULT N'external',
+    sequence_number    INT               NULL,
+    source_system      NVARCHAR(64)      NULL,
+    traffic_class      NVARCHAR(16)      NOT NULL,  -- no default: a forgotten value must fail, not count as external
     correlation_id     NVARCHAR(64)      NULL,
     schema_version     INT               NOT NULL,
     occurred_at_utc    DATETIME2(3)      NOT NULL,
@@ -119,15 +122,18 @@ CREATE TABLE business_event_outbox (
     created_at_utc            DATETIME2(3)      NOT NULL CONSTRAINT DF_business_event_outbox_created_at_utc DEFAULT SYSUTCDATETIME(),
     published_at_utc          DATETIME2(3)      NULL,
     attempt_count             INT               NOT NULL CONSTRAINT DF_business_event_outbox_attempt_count DEFAULT 0,
+    next_attempt_at_utc       DATETIME2(3)      NOT NULL CONSTRAINT DF_business_event_outbox_next_attempt_at_utc DEFAULT SYSUTCDATETIME(),
+    dead_lettered_at_utc      DATETIME2(3)      NULL,
     last_error_code           NVARCHAR(64)      NULL,
     CONSTRAINT PK_business_event_outbox PRIMARY KEY (business_event_outbox_id),
     CONSTRAINT UQ_business_event_outbox_event_id UNIQUE (event_id),
     CONSTRAINT FK_business_event_outbox_business_event FOREIGN KEY (event_id) REFERENCES business_event (event_id)
 );
-CREATE INDEX IX_business_event_outbox_published_at_utc_created_at_utc ON business_event_outbox (published_at_utc, created_at_utc);
+CREATE INDEX IX_business_event_outbox_next_attempt_at_utc ON business_event_outbox (next_attempt_at_utc, business_event_outbox_id)
+    WHERE published_at_utc IS NULL AND dead_lettered_at_utc IS NULL;
 ```
 
-- **PostgreSQL:** use the `timestamptz`, `uuid` and `jsonb` types from `backend-database.md` §3, plus a partial index `WHERE published_at_utc IS NULL` for the relay. **SQLite:** `STRICT` tables with the CHECKs from `backend-database.md` §3.
+- **PostgreSQL:** use the `timestamptz`, `uuid` and `jsonb` types from `backend-database.md` §3, and the same partial index for the relay. **SQLite:** `STRICT` tables with the CHECKs from `backend-database.md` §3.
 - **Add `CHECK`s for `outcome`, `actor_type` and `reason_code`** using the values from the tracking plan.
 - **Column names follow the house; event fields follow §2.** The repository maps between them:
 
@@ -135,6 +141,7 @@ CREATE INDEX IX_business_event_outbox_published_at_utc_created_at_utc ON busines
   |---|---|
   | `occurred_at` | `occurred_at_utc` |
   | `recorded_at` | `created_at_utc` |
+  | `sequence` | `sequence_number` |
   | `published_at` | `published_at_utc` |
   | `attempts` | `attempt_count` |
   | `last_error` | `last_error_code` |
@@ -148,9 +155,9 @@ CREATE INDEX IX_business_event_outbox_published_at_utc_created_at_utc ON busines
 The relay reads unpublished rows, publishes them, then marks them published.
 Delivery is **at-least-once**.
 
-- **Polling:** claim a batch without blocking other workers. PostgreSQL: `SELECT ... WHERE published_at_utc IS NULL ORDER BY created_at_utc LIMIT n FOR UPDATE SKIP LOCKED`. SQL Server: `WITH (UPDLOCK, READPAST, ROWLOCK)` on `business_event_outbox`. Others: an equivalent lease column.
+- **Polling:** claim a batch without blocking other workers. PostgreSQL: `SELECT ... WHERE published_at_utc IS NULL AND dead_lettered_at_utc IS NULL AND next_attempt_at_utc <= now() ORDER BY next_attempt_at_utc, business_event_outbox_id LIMIT n FOR UPDATE SKIP LOCKED`. SQL Server: `WITH (UPDLOCK, READPAST, ROWLOCK)` on `business_event_outbox`. Others: an equivalent lease column.
 - **Change data capture:** Debezium or the database's CDC/change feed, when it already exists or volume demands it.
-- Retry with exponential backoff and jitter. After N attempts, move the event to a dead-letter state with a coded error, and alert. Never drop it silently.
+- Retry with exponential backoff and jitter: a failure raises `attempt_count` and sets `next_attempt_at_utc`, so a broken event waits without blocking the ones behind it. After N attempts, set `dead_lettered_at_utc` with a coded error, and alert. Never drop it silently; to retry one, clear the column.
 - The relay's own failures are technical telemetry: log them with `event_id`, never with the payload.
 - Reuse an existing job runner, queue or bus. Add a broker (`analytics-cloud-options.md`) only for fan-out to several consumers, buffering bursts, or decoupled teams.
 

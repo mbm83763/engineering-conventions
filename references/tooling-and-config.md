@@ -125,7 +125,7 @@ asyncio_mode = "auto"
 | SDK | Pinned in `global.json` |
 | Shared build settings | `Directory.Build.props` at the root: `<Nullable>enable</Nullable>`, `<ImplicitUsings>enable</ImplicitUsings>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<AnalysisLevel>latest-recommended</AnalysisLevel>`. The security pass raises it to `<AnalysisMode>All</AnalysisMode>` (`security-threat-model-and-tests.md` §5) |
 | Package versions | Central Package Management: `Directory.Packages.props` with `<ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>`; lockfiles on (`RestorePackagesWithLockFile`, A03) |
-| Style | `.editorconfig` holds naming and style rules (including the CA1727 suppression for snake_case log placeholders, `backend-logging.md` §7); `dotnet format --verify-no-changes` in `check` |
+| Style | `.editorconfig` holds naming and style rules (including the CA1727 suppression for snake_case log placeholders, `backend-aspnet.md` §3); `dotnet format --verify-no-changes` in `check` |
 | Tests | xUnit, `WebApplicationFactory<Program>` for integration tests (`security-threat-model-and-tests.md` §4) |
 
 ## 5. Editor and hooks
