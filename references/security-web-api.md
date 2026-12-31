@@ -1,7 +1,10 @@
 # Security: OWASP Top 10:2025 & API Security Top 10:2023
 
 Web-application and HTTP-API security conventions, mapped onto the house
-backend architecture (`backend-architecture.md`) with unsafe/safe code per
+backend architecture (`backend-architecture.md`). Unsafe/safe code for access
+control, misconfiguration, SQL, JWTs, mass assignment and limits is in the
+stack's file, under the same IDs (`backend-fastapi.md`, `backend-hono.md`, `backend-aspnet.md`,
+`backend-go.md`); Python samples here show a rule that reads the same in any
 stack. Entry point and consolidated checklist: `security-owasp.md`.
 Deeper treatment of passwords, sessions, uploads, headers/CSP, rate limits,
 error handling, and logging: `security-topics.md`.
@@ -32,83 +35,7 @@ Code samples are sketches of the *pattern*, not drop-in files — names like
 - Return `404` (not `403`) for another caller's resource when existence itself is sensitive, so IDs can't be enumerated. "Not yours" and "doesn't exist" are the same exception.
 - Client-side route guards and hidden buttons are UX only; the server re-checks everything.
 
-**FastAPI**
-```python
-# unsafe — fetch by ID alone; any authenticated caller reads any order
-@router.get("/orders/{order_id}")
-async def get_order(order_id: UUID, repo: OrderRepository = Depends()):
-    return await repo.get(order_id)
-
-# safe — scope required, identity from the auth dependency, owner-scoped query
-router = APIRouter(dependencies=[Depends(current_identity)])  # deny by default for the whole router
-
-@router.get("/orders/{order_id}", response_model=Envelope[OrderResponse])
-async def get_order(
-    order_id: UUID,
-    caller: Identity = Security(current_identity, scopes=["orders:read"]),
-    manager: OrderManager = Depends(),
-):
-    return envelope(await manager.get(order_id, caller=caller))
-
-# repository.py
-async def get_owned(self, order_id: UUID, owner_id: UUID) -> Order | None:
-    stmt = select(Order).where(Order.id == order_id, Order.owner_id == owner_id)
-    return (await self.session.execute(stmt)).scalar_one_or_none()
-
-# manager.py — None means "not found", whether it doesn't exist or isn't yours
-order = await self.repo.get_owned(order_id, owner_id=caller.id)
-if order is None:
-    raise OrderNotFound(order_id)  # statusCode 404
-```
-
-**Hono**
-```ts
-// gateway.ts — auth runs before any feature router is mounted
-app.use('/api/v1/*', authMiddleware);
-app.route('/api/v1/orders', ordersRoute);
-
-// orders/route.ts
-ordersRoute.get('/:id', requireScope('orders:read'), async (c) => {
-  const caller = c.get('identity'); // set by authMiddleware, never parsed from the body
-  return c.json(envelope(await manager.get(c.req.param('id'), caller)));
-});
-```
-
-**ASP.NET Core / EF Core**
-```csharp
-// Program.cs — deny by default; endpoints opt out with [AllowAnonymous]
-builder.Services.AddAuthorization(o =>
-    o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
-
-// AppDbContext — tenant/owner scoping that no query can forget
-public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUser user) : DbContext(options)
-{
-    private readonly Guid _ownerId = user.Id;
-    protected override void OnModelCreating(ModelBuilder b) =>
-        b.Entity<Order>().HasQueryFilter(o => o.OwnerId == _ownerId);
-}
-// IgnoreQueryFilters() only in admin repositories, with a comment saying why
-```
-
-**Go (Gin) / sqlc**
-```go
-// query.sql — the owner scope is part of the query, not a check after it
--- name: GetOwnedOrder :one
-SELECT * FROM customer_order WHERE public_id = $1 AND owner_id = $2;
-
-// route.go — identity comes from middleware.Auth, never from the path, query or body
-orders.GET("/:id", middleware.RequireScope("orders:read"), func(c *gin.Context) {
-    id, err := uuid.Parse(c.Param("id"))
-    if err != nil { c.Error(exceptions.OrderNotFound{}); return }
-    order, err := h.manager.Get(c.Request.Context(), id, identity.From(c))
-    if err != nil { c.Error(err); return }               // the error mapper renders the envelope
-    c.JSON(http.StatusOK, envelope.Of(responses.FromOrder(order)))
-})
-
-// manager.go — "not yours" and "doesn't exist" are the same error
-order, err := m.repo.GetOwnedOrder(ctx, sqlc.GetOwnedOrderParams{PublicID: id, OwnerID: caller.ID})
-if errors.Is(err, pgx.ErrNoRows) { return nil, exceptions.OrderNotFound{} } // sql.ErrNoRows with database/sql
-```
+*Code per stack: A01 in the stack's file.*
 
 ### SSRF
 
@@ -132,11 +59,6 @@ def validate_outbound_url(url: str) -> str:
 
 # then: httpx.AsyncClient(follow_redirects=False, timeout=10.0)
 ```
-```go
-// Go — same checks before the call, and a client that never follows redirects
-client := &http.Client{Timeout: 10 * time.Second,
-    CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-```
 Validate-then-connect leaves a DNS-rebinding window. Where the threat is real (user-registered webhook URLs), connect to the IP you validated, or send egress through a proxy that enforces the same rules.
 
 **Flags:**
@@ -157,44 +79,7 @@ Validate-then-connect leaves a DNS-rebinding window. Where the threat is real (u
 - Interactive docs (`/docs`, `/redoc`, `/openapi.json`, Swagger UI) are disabled or auth-gated outside local unless the API is deliberately public.
 - No default credentials, sample accounts, or seeded admin users outside local.
 
-```python
-# FastAPI — docs only in local. Middleware order: Starlette runs the LAST-registered
-# middleware first, so register this before request_context, and CORS after it (backend-architecture.md, Stack-specific notes)
-is_local = settings.env == "local"
-app = FastAPI(
-    debug=is_local,
-    docs_url="/docs" if is_local else None,
-    redoc_url=None,
-    openapi_url="/openapi.json" if is_local else None,
-)
-
-@app.middleware("http")
-async def security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers.update(SECURITY_HEADERS)  # defined once, see security-topics.md §4
-    return response
-```
-```ts
-// Hono — built-in middleware, configured once in gateway.ts
-import { secureHeaders } from 'hono/secure-headers';
-app.use('*', secureHeaders({ contentSecurityPolicy: CSP_DIRECTIVES }));
-```
-```csharp
-// ASP.NET Core
-if (app.Environment.IsDevelopment()) { app.MapOpenApi(); }   // dev only
-else { app.UseExceptionHandler("/error"); app.UseHsts(); }
-app.UseHttpsRedirection();
-```
-```go
-// Gin — release mode and no debug routes outside local
-if cfg.Env != "local" { gin.SetMode(gin.ReleaseMode) }
-r := gin.New()                                        // not gin.Default(): its Logger/Recovery aren't the house ones
-r.Use(middleware.SecurityHeaders(securityHeaders))    // values in security-topics.md §4
-if cfg.Env == "local" {
-    pprof.Register(r)                                 // gin-contrib/pprof, local only
-    r.GET("/docs/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
-}
-```
+*Code per stack: A02 in the stack's file.*
 
 **Flags:**
 - `debug=True`, a developer exception page, or verbose errors not gated on environment
@@ -289,50 +174,7 @@ if not hmac.compare_digest(hashlib.sha256(provided.encode()).hexdigest(), row.to
 - **Untrusted input is deserialized** with data-only formats only (A08).
 - **XML is parsed with a hardened parser** — DTDs, external general and parameter entities, and XInclude disabled — or not accepted at all. This blocks XXE (file disclosure / SSRF) and entity-expansion DoS, and applies to XML hidden inside other formats (SVG, DOCX/XLSX, SAML). Per-stack config and CSV/spreadsheet formula injection: `security-topics.md` §10.
 
-**SQL**
-```python
-# FastAPI / SQLAlchemy
-# unsafe
-await session.execute(text(f"SELECT * FROM cards WHERE customer_id = '{customer_id}'"))
-# safe
-await session.execute(text("SELECT * FROM cards WHERE customer_id = :cid"), {"cid": customer_id})
-stmt = select(Card).where(Card.customer_id == customer_id)
-
-# LIKE with escaping
-stmt = select(Customer).where(Customer.name.contains(q, autoescape=True))
-
-# dynamic sort — allow-list, not interpolation
-class OrderSort(StrEnum):
-    created_at = "created_at"
-    total = "total"
-SORT_COLUMNS = {OrderSort.created_at: Order.created_at, OrderSort.total: Order.total}
-stmt = stmt.order_by(SORT_COLUMNS[params.sort].desc() if params.desc else SORT_COLUMNS[params.sort])
-```
-```ts
-// Hono + Drizzle
-// unsafe
-await db.execute(sql.raw(`select * from orders where ref = '${ref}'`));
-// safe — builder, or the sql tag (interpolations become bound parameters)
-await db.select().from(orders).where(eq(orders.ref, ref));
-await db.execute(sql`select * from orders where ref = ${ref}`);
-```
-```csharp
-// EF Core
-// unsafe
-ctx.Orders.FromSqlRaw($"SELECT * FROM Orders WHERE Ref = '{reference}'");
-// safe — LINQ, or FromSql with an interpolated FormattableString (becomes parameters)
-ctx.Orders.Where(o => o.Ref == reference);
-ctx.Orders.FromSql($"SELECT * FROM Orders WHERE Ref = {reference}");
-```
-```go
-// Go — sqlc turns query.sql into parameterized calls
-// unsafe
-db.QueryContext(ctx, fmt.Sprintf("SELECT * FROM card WHERE customer_id = '%s'", customerID))
-// safe
-q.ListCardsByCustomer(ctx, customerID)  // -- name: ListCardsByCustomer :many ... WHERE customer_id = $1
-db.QueryContext(ctx, "SELECT * FROM card WHERE customer_id = $1", customerID)
-// dynamic sort — sqlc can't splice identifiers: one query per allowed sort, chosen by a schema/ enum
-```
+*Code per stack: A05 in the stack's file.*
 
 **Shell**
 ```python
@@ -341,11 +183,6 @@ subprocess.run(f"git log {ref}", shell=True)
 # safe
 subprocess.run(["git", "log", "--end-of-options", ref, "--"], check=True, timeout=30)
 ```
-```go
-// unsafe: exec.Command("sh", "-c", "git log "+ref)
-cmd := exec.CommandContext(ctx, "git", "log", "--end-of-options", ref, "--")  // argument list, no shell; ctx carries the timeout
-```
-
 **Flags:**
 - Any string-built query, even with "trusted" or "already validated" input
 - `ORDER BY` / column / table name taken from a request param without an allow-list
@@ -397,48 +234,7 @@ if result.rowcount != 1:
 - **MFA:** for sensitive operations, step up to MFA even inside an existing session.
 - **Post-quantum:** RS256/ES256 tokens are fine for now: they're short-lived and verified in real time. When the IdP or your own issuer moves to ML-DSA (RFC 9964), adding it is a change to the config allow-list, with old and new accepted side by side during the rollout (`security-topics.md` §11).
 
-```python
-# PyJWT
-# unsafe
-claims = jwt.decode(token, options={"verify_signature": False})
-claims = jwt.decode(token, key)  # algorithms not pinned
-# safe
-claims = jwt.decode(
-    token, key,
-    algorithms=settings.jwt_algorithms,  # allow-list from config, e.g. ["RS256"]
-    audience=settings.jwt_audience,
-    issuer=settings.jwt_issuer,
-    leeway=30,
-    options={"require": ["exp", "iat", "sub", "aud", "iss"]},
-)
-```
-```ts
-// Hono — jose
-const { payload } = await jwtVerify(token, JWKS, {
-  algorithms: env.JWT_ALGORITHMS, issuer: env.JWT_ISSUER, audience: env.JWT_AUDIENCE, clockTolerance: 30,
-});
-```
-```csharp
-// ASP.NET Core
-o.TokenValidationParameters = new TokenValidationParameters {
-    ValidateIssuer = true, ValidIssuer = cfg.Issuer,
-    ValidateAudience = true, ValidAudience = cfg.Audience,
-    ValidateLifetime = true, ClockSkew = TimeSpan.FromSeconds(30),
-    ValidAlgorithms = cfg.Algorithms, // allow-list from config, e.g. [SecurityAlgorithms.RsaSha256]
-};
-```
-```go
-// Go — golang-jwt/jwt/v5 in middleware.Auth; keyFunc picks the JWKS key by kid
-var claims jwt.RegisteredClaims
-token, err := jwt.ParseWithClaims(raw, &claims, keyFunc,
-    jwt.WithValidMethods(cfg.JWTAlgorithms), // allow-list from config, e.g. []string{"RS256"}
-    jwt.WithIssuer(cfg.JWTIssuer),
-    jwt.WithAudience(cfg.JWTAudience),
-    jwt.WithExpirationRequired(),
-    jwt.WithLeeway(30*time.Second),
-)
-if err != nil || !token.Valid { c.Error(exceptions.Unauthenticated{}); c.Abort(); return }
-```
+*Code per stack: A07 in the stack's file.*
 
 **Flags:**
 - Signature verification disabled, algorithms not pinned, or audience/issuer unchecked
@@ -491,31 +287,6 @@ async def receive_webhook(request: Request) -> None:
     if not await deliveries.mark_seen(event.delivery_id):  # unique insert; False if already present
         return  # replay — acknowledge, don't reprocess
 ```
-```go
-func (h *Handler) receive(c *gin.Context) {
-    body, err := io.ReadAll(io.LimitReader(c.Request.Body, 1<<20)) // raw bytes, bounded
-    if err != nil { c.Error(exceptions.WebhookRejected{Reason: "body"}); return }
-    tsHeader := c.GetHeader("X-Timestamp")
-    ts, err := strconv.ParseInt(tsHeader, 10, 64)
-    if age := time.Since(time.Unix(ts, 0)); err != nil || age > 5*time.Minute || age < -5*time.Minute {
-        c.Error(exceptions.WebhookRejected{Reason: "stale"}); return
-    }
-    mac := hmac.New(sha256.New, h.secret)
-    mac.Write([]byte(tsHeader + "."))
-    mac.Write(body)
-    if !hmac.Equal([]byte(hex.EncodeToString(mac.Sum(nil))), []byte(c.GetHeader("X-Signature"))) {
-        c.Error(exceptions.WebhookRejected{Reason: "signature"}); return
-    }
-    var ev schema.WebhookEvent
-    if err := json.Unmarshal(body, &ev); err != nil { c.Error(exceptions.WebhookRejected{Reason: "payload"}); return }
-    if fresh, err := h.deliveries.MarkSeen(c.Request.Context(), ev.DeliveryID); err != nil || !fresh {
-        if err != nil { c.Error(err); return }
-        c.Status(http.StatusOK); return // replay — acknowledge, don't reprocess
-    }
-    // ... act on ev
-}
-```
-
 | Unsafe on untrusted input | Use instead |
 |---|---|
 | `pickle`, `shelve`, `marshal`, `yaml.load` | JSON + Pydantic; `yaml.safe_load` |
@@ -618,100 +389,11 @@ the extra rule each needs.
 | API10 | Unsafe Consumption of APIs | `adapters/` | Third-party responses are untrusted input. Validate their shape in the adapter, timeout every call, require TLS, don't follow redirects blindly, and fail closed on unexpected values |
 
 **API3 — mass assignment**
-```python
-# Pydantic — one schema per operation, unknown fields rejected
-class OrderUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    shipping_address: Address | None = None
-    notes: str | None = Field(default=None, max_length=500)
-    # no status, owner_id, total — those change only through their own flows
-
-# unsafe
-for k, v in body.model_dump().items():
-    setattr(order, k, v)
-# safe
-order.apply_update(body)  # explicit field-by-field mapping
-```
-```ts
-// Zod 4 — z.strictObject rejects unknown keys (replaces the deprecated .strict())
-const OrderUpdate = z.strictObject({
-  shippingAddress: Address.optional(),
-  notes: z.string().max(500).optional(),
-});
-```
-```csharp
-// EF Core — bind to a request DTO, never the entity. System.Text.Json ignores unknown
-// members by default, so disallow them explicitly (per type, or globally in JsonSerializerOptions)
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record OrderUpdateRequest(AddressDto? ShippingAddress, [MaxLength(500)] string? Notes);
-// unsafe: ctx.Update(requestBodyAsOrderEntity);
-```
-```go
-// Gin — one request struct per operation; ShouldBindJSON ignores unknown fields unless this is set once in main.go
-binding.EnableDecoderDisallowUnknownFields = true
-type OrderUpdate struct {
-    ShippingAddress *Address `json:"shipping_address"`
-    Notes           *string  `json:"notes" binding:"omitempty,max=500"`
-    // no Status, OwnerID, Total: they change only through their own flows
-}
-```
+*Code per stack: API3 in the stack's file.*
 
 **API4 — bounded collections and bodies**
 
-FastAPI and uvicorn have no body limit. Add a pure-ASGI middleware just inside request context: refuse a too-large `Content-Length` before reading anything, count streamed bytes for chunked uploads (no `Content-Length`), and answer `413`.
-```python
-@router.get("/orders")
-async def list_orders(limit: int = Query(20, ge=1, le=100), cursor: str | None = None): ...
-
-# app/core/http/middleware/body_limit.py
-from starlette.exceptions import HTTPException
-from starlette.responses import JSONResponse
-from app.core.http.envelope import error_envelope   # security-topics.md §6
-
-class BodyTooLarge(HTTPException):
-    """A Starlette HTTPException: FastAPI turns anything else raised while it reads a body into a 400."""
-    def __init__(self) -> None:
-        super().__init__(status_code=413, detail="Request body too large.")
-
-class BodyLimitMiddleware:
-    def __init__(self, app, max_bytes: int = 1024 * 1024) -> None:
-        self.app, self.max_bytes = app, max_bytes
-
-    async def __call__(self, scope, receive, send) -> None:
-        if scope["type"] != "http":
-            return await self.app(scope, receive, send)
-        declared = dict(scope["headers"]).get(b"content-length", b"")
-        if declared.isdigit() and int(declared) > self.max_bytes:
-            body = error_envelope("payload_too_large", "Request body too large.", scope["state"]["request_id"])
-            return await JSONResponse(body, status_code=413)(scope, receive, send)
-        received = 0
-
-        async def counted():
-            nonlocal received
-            message = await receive()
-            received += len(message.get("body", b""))
-            if received > self.max_bytes:
-                raise BodyTooLarge()   # answered as 413 by FastAPI's HTTPException handler
-            return message
-
-        await self.app(scope, counted, send)
-```
-```ts
-const ListQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20), cursor: z.string().optional() });
-import { bodyLimit } from 'hono/body-limit';
-app.use('/api/*', bodyLimit({ maxSize: 1024 * 1024 }));
-```
-```csharp
-builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 1_048_576);
-```
-```go
-type ListQuery struct {
-    Limit  int    `form:"limit,default=20" binding:"min=1,max=100"`
-    Cursor string `form:"cursor"`
-}
-// gateway.go — body limit for every route
-r.Use(func(c *gin.Context) { c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20); c.Next() })
-```
+*Code per stack: API4 in the stack's file.*
 
 **API10 — validate what adapters receive**
 ```python

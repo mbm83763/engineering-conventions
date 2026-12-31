@@ -4,8 +4,9 @@ How the backend conventions apply when a Python API runs as an **Azure
 Functions app** (Python v2 programming model, HTTP triggers) instead of
 FastAPI. The feature folder, layers, patterns, envelope, error mapper and
 tests from `backend-architecture.md` stay exactly the same; this file covers
-only what the Functions host changes. Logging specifics are in
-`backend-logging.md` §5 ("Python on Azure Functions").
+only what the Functions host changes. The Python code it shares with FastAPI
+(database types, logging, security samples) is in `backend-fastapi.md`; logging
+on Functions is in its §3 ("Python on Azure Functions").
 
 ## Table of contents
 1. [When to choose Functions](#1-when-to-choose-functions)
@@ -44,7 +45,7 @@ app/
 └── core/
     ├── config.py                    # pydantic-settings, get_settings() cached
     ├── db.py                        # one async engine/session factory per worker
-    ├── logging.py                   # backend-logging.md §5 (attach filters to the host's handlers)
+    ├── logging.py                   # backend-fastapi.md §3 (attach filters to the host's handlers)
     └── http/
         ├── envelope.py              # json_response(Envelope, status, headers)
         ├── error_mapper.py          # to_error_response(exc) — the one place exceptions become responses
@@ -65,7 +66,7 @@ tests/<feature_name>/ ...            # backend-architecture.md → Testing struc
 | Auth middleware | Function keys at the host, plus an auth decorator for user identity (§5) |
 | Rate limiting | Not in the app: put Azure API Management or Front Door in front for per-client limits, or document the gap (`security-topics.md` §5) |
 | Async jobs (`commands/` + `jobs.py`) | A queue trigger (`@app.queue_trigger`) or Durable Functions — not an HTTP trigger polling itself |
-| Uvicorn / `uvicorn.access` logs | The Functions host and Application Insights; app logs go through the host's handlers (`backend-logging.md` §5) |
+| Uvicorn / `uvicorn.access` logs | The Functions host and Application Insights; app logs go through the host's handlers (`backend-fastapi.md` §3) |
 
 ## 4. Route, dependencies and decorators
 

@@ -73,7 +73,8 @@ To update, pull the repo. Claude Code reads the skill fresh at the start of each
 SKILL.md                    always-apply rules + routing table (the entry point)
 global/CLAUDE.md            Environment Restrictions to copy into ~/.claude/CLAUDE.md
 references/                 one file per area; loaded only when the task needs it
-  backend-*.md              architecture, Azure Functions, database, logging
+  backend-*.md              rules: architecture, database, logging, Azure Functions
+  backend-<stack>.md        one per stack (fastapi, hono, aspnet, go): gateway, types, logging setup, security code
   frontend-*.md             data layer, UI and interaction, app shell, UX laws
   mobile-android.md         Kotlin + Compose, Keystore, BLE, OWASP Mobile Top 10
   mobile-flutter.md         Flutter + Riverpod, secure storage, iOS ATS, BLE, codegen, OWASP Mobile Top 10

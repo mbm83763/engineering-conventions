@@ -26,9 +26,9 @@ these areas — don't wait to be reminded.
 
 1. **Always apply, no lookup needed:** [Environment Restrictions](#environment-restrictions-always-apply), [Scope](#scope-always-apply), [Versioning & Documentation Policy](#versioning--documentation-policy-always-apply), [Verification Before Done](#verification-before-done-always-apply), and [Post-Implementation Documentation](#post-implementation-documentation-always-apply) below. They're stated here, not in a reference file, because they must never be skipped.
 2. **Load the relevant reference file** before scaffolding or reviewing code in a given area — the reference files are the source of truth, not memory:
-   - **Backend**
+   - **Backend** — the rule files below, **plus the one file for the project's stack** (names, gateway, database types, logging setup, security code): `references/backend-fastapi.md`, `references/backend-hono.md`, `references/backend-aspnet.md` or `references/backend-go.md`. Never load another stack's.
      - Routes, services, repositories, migrations, API design, design patterns, SOLID, transactions, test layout → `references/backend-architecture.md`
-     - Python on Azure Functions (trigger functions instead of FastAPI) → `references/backend-function-apps.md`, alongside `backend-architecture.md`
+     - Python on Azure Functions (trigger functions instead of FastAPI) → `references/backend-function-apps.md`, alongside `backend-architecture.md` and `backend-fastapi.md`
      - Tables, columns, keys, indexes, queries → `references/backend-database.md`
      - Any change that adds a route, service, adapter, job, or log call → `references/backend-logging.md`
    - **Frontend**
@@ -42,7 +42,7 @@ these areas — don't wait to be reminded.
      - Any Dart/Flutter widget, Riverpod provider or controller, go_router route, Dio/retrofit client, token storage, BLE code, drift database, pigeon channel, code generation, or flavor/build config → `references/mobile-flutter.md` (plus `frontend-ux.md` for UX laws and accessibility). For anything under the app's `android/` folder (manifest, `network_security_config.xml`, exported components, Gradle, signing) → also `references/mobile-android.md`
      - An iOS or macOS screen, or a design review against Apple's guidelines → also `references/apple-hig.md`, which routes to Apple's HIG pages in `references/hig/`
    - **Desktop (WPF)**
-     - Any WPF window, view, ViewModel, command, navigation or dialog, Generic Host setup, typed `HttpClient`, token storage, EF Core context (local SQLite or a shared database), logging, Velopack packaging or update, or `.csproj`/`app.manifest` change in a WPF app → `references/desktop-wpf.md` (plus `frontend-ux.md` for UX laws and accessibility). When the app queries a shared database directly → also `references/backend-database.md`
+     - Any WPF window, view, ViewModel, command, navigation or dialog, Generic Host setup, typed `HttpClient`, token storage, EF Core context (local SQLite or a shared database), logging, Velopack packaging or update, or `.csproj`/`app.manifest` change in a WPF app → `references/desktop-wpf.md` (plus `frontend-ux.md` for UX laws and accessibility). When the app queries a shared database directly → also `references/backend-database.md` and `references/backend-aspnet.md` §2
    - **Smart contracts (Solidity)**
      - Any Solidity contract, interface, Foundry test or script, `foundry.toml`, deployment, upgrade, or audit prep → `references/contracts-solidity.md`
      - A dApp page or hook (wallet connection, contract reads/writes, approvals, wagmi/viem) → `references/contracts-solidity.md` §9, alongside the frontend file(s)
@@ -67,7 +67,7 @@ these areas — don't wait to be reminded.
        - Smart contract and dApp security (access control, reentrancy, oracles, signatures, upgrades, deploy keys, approvals, indexing and wallet login) → `references/contracts-solidity.md` §3–9, §11 (OWASP Smart Contract Top 10)
        - Firmware security (key storage, flash encryption, Secure Boot, GATT input, OTA) and device protocols → `references/firmware-esp-idf.md` §5–7, §9, §11 (OWASP IoT Top 10)
 3. If a task spans layers (e.g. "add an order endpoint and the page for it", or "change the check-in protocol on the beacon, app and API"), load the file for every layer it touches.
-4. **Reviewing existing code** — any review, not only one labelled "security": load `references/security-owasp.md` **in addition to** the layer file(s), plus the security detail file(s) it routes to. Use each file's **Flags** lists as checklists, then the consolidated checklist in `security-owasp.md` §3. Tag security findings with their OWASP ID (e.g. `A01 / API1`). Write the findings as in [Review output](#review-output).
+4. **Reviewing existing code** — any review, not only one labelled "security": load `references/security-owasp.md` **in addition to** the layer file(s) (for a backend, its stack file too), plus the security detail file(s) it routes to. Use each file's **Flags** lists as checklists, then the consolidated checklist in `security-owasp.md` §3. Tag security findings with their OWASP ID (e.g. `A01 / API1`). Write the findings as in [Review output](#review-output).
 
 ### Review output
 
@@ -95,6 +95,7 @@ unambiguous only within its group. When a reference names no file, use this map:
 | | `frontend-app-shell-and-quality.md` | §11–20 |
 | | `frontend-ux.md` | §21–29 |
 | Backend architecture | `backend-architecture.md` | named sections; "API item N" = the 20 API design conventions |
+| Backend stack files (same numbers in all four) | `backend-fastapi.md`, `backend-hono.md`, `backend-aspnet.md`, `backend-go.md` | §1–4 |
 | Own numbering (§1 upward, per file) | `backend-function-apps.md`, `backend-database.md`, `backend-logging.md`, `mobile-android.md`, `mobile-flutter.md`, `desktop-wpf.md`, `contracts-solidity.md`, `firmware-esp-idf.md`, `debugging.md`, `testing.md`, `tooling-and-config.md`, `git-and-release.md`, `security-owasp.md`, `security-llm-agentic.md`, `security-topics.md`, `security-cicd-and-deploy.md`, `security-threat-model-and-tests.md`, `product-analytics.md`, `analytics-business-events.md`, `analytics-process-mining.md`, `analytics-providers.md`, `analytics-cloud-options.md` | Always cited with the file name |
 | OWASP categories | `security-web-api.md` | A01–A10, API1–API10 |
 | | `mobile-android.md` §11 | M1–M10 (Mobile Top 10:2024) |

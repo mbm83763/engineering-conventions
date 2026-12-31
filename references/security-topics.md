@@ -317,7 +317,7 @@ For APIs whose clients are built from the contract (`testing.md` §4), so a `422
 - **One path for errors:**
   - Feature `exceptions/` define typed errors, each with a stable `code` and a `statusCode`.
   - `error-mapper.ts` renders them through the envelope (API items 5–6).
-  - Anything unmapped becomes `500 internal_error` with a generic message. FastAPI answers it in the request-context middleware (`backend-logging.md` §5), not in an `Exception` handler: Starlette runs that one outside every middleware, so its reply has no CORS headers or `X-Request-ID`.
+  - Anything unmapped becomes `500 internal_error` with a generic message. FastAPI answers it in the request-context middleware (`backend-fastapi.md` §3), not in an `Exception` handler: Starlette runs that one outside every middleware, so its reply has no CORS headers or `X-Request-ID`.
 - **Public vs internal:** `message` is safe for end users. Full detail (stack trace, upstream response, SQL) goes to the server log only, tied to the request ID.
 - **Return the request ID** (`X-Request-ID` header and `meta.requestId`) so support can correlate without exposing internals.
 - **Validation errors list field paths and reasons.** Don't echo submitted values, which can reflect sensitive data or XSS payloads. FastAPI/Pydantic v2 include `input` in error details by default, so strip it.
@@ -351,7 +351,7 @@ async def handle_validation(request: Request, exc: RequestValidationError):
 
 ## 7. Security Logging Vocabulary
 
-Operational logging — setup per stack, request IDs, levels, what each layer logs — is in `backend-logging.md`; this section owns the security event names, required fields, and the never-log list it builds on.
+Operational logging — request IDs, levels, what each layer logs — is in `backend-logging.md`, and the setup in the stack's file; this section owns the security event names, required fields, and the never-log list it builds on.
 
 Adapted from the OWASP Logging Vocabulary cheat sheet. Use these event names so logs can be searched and alerted on across services. Extend with `<area>.<noun>.<verb/outcome>`.
 
