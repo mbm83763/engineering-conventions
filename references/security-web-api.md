@@ -283,7 +283,7 @@ if not hmac.compare_digest(hashlib.sha256(provided.encode()).hexdigest(), row.to
 ## A05 Injection
 
 - **SQL is parameterized, always.** Dynamic *identifiers* (sort column, direction, table) are allow-listed through a `schema/` enum (API item 4) and mapped to real columns, never interpolated. `LIKE` input escapes `%`, `_`, and the escape character.
-- **Shell/OS:** avoid. If unavoidable, pass an argument array with no shell, and put `--` before positional arguments so input can't be read as an option.
+- **Shell/OS:** avoid. If unavoidable, pass an argument array with no shell, and mark where options end so input can't be read as one: `--` before file arguments. In git, `--` means "paths follow", so a branch or commit goes after `--end-of-options` instead.
 - **Encode output at the sink** (API item 19): HTML-escape for HTML, attribute-escape for attributes, header-safe for headers. Schema validation does not protect against injection.
 - **Templates:** never build a template from input (server-side template injection). Input goes in as template *data*.
 - **Untrusted input is deserialized** with data-only formats only (A08).
@@ -339,11 +339,11 @@ db.QueryContext(ctx, "SELECT * FROM card WHERE customer_id = $1", customerID)
 # unsafe
 subprocess.run(f"git log {ref}", shell=True)
 # safe
-subprocess.run(["git", "log", "--", ref], check=True, timeout=30)
+subprocess.run(["git", "log", "--end-of-options", ref, "--"], check=True, timeout=30)
 ```
 ```go
 // unsafe: exec.Command("sh", "-c", "git log "+ref)
-cmd := exec.CommandContext(ctx, "git", "log", "--", ref)  // argument list, no shell; ctx carries the timeout
+cmd := exec.CommandContext(ctx, "git", "log", "--end-of-options", ref, "--")  // argument list, no shell; ctx carries the timeout
 ```
 
 **Flags:**
@@ -666,6 +666,7 @@ async def list_orders(limit: int = Query(20, ge=1, le=100), cursor: str | None =
 # app/core/http/middleware/body_limit.py
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
+from app.core.http.envelope import error_envelope   # security-topics.md §6
 
 class BodyTooLarge(HTTPException):
     """A Starlette HTTPException: FastAPI turns anything else raised while it reads a body into a 400."""
@@ -681,7 +682,7 @@ class BodyLimitMiddleware:
             return await self.app(scope, receive, send)
         declared = dict(scope["headers"]).get(b"content-length", b"")
         if declared.isdigit() and int(declared) > self.max_bytes:
-            body = {"error": {"code": "payload_too_large", "message": "Request body too large."}}
+            body = error_envelope("payload_too_large", "Request body too large.", scope["state"]["request_id"])
             return await JSONResponse(body, status_code=413)(scope, receive, send)
         received = 0
 

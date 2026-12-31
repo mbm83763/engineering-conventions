@@ -31,7 +31,7 @@ after deploy, before release) are defined in §2.
 | Unit | One service, manager, hook, schema or util is right, with its dependencies faked | Every stack | `tests/<feature>/`; frontend co-located | `check` | `backend-architecture.md` → Testing structure; `frontend-app-shell-and-quality.md` §17 |
 | Integration | Route, middleware and a real local database work together | Backends, WPF | `tests/<feature>/` | `check` | `backend-architecture.md` → Testing structure |
 | Security | Authz, injection, webhooks, error bodies and the rest of the minimum set | Every backend; LLM code | `tests/<feature>/`, `tests/security/` | `check` | `security-threat-model-and-tests.md` §4 |
-| Log | The events that matter are logged and secrets never are | Backends | `tests/<feature>/` | `check` | `backend-logging.md` §8 |
+| Log | The events that matter are logged and secrets never are | Backends | `tests/<feature>/` | `check` | `backend-logging.md` §9 |
 | Regression | A fixed bug stays fixed; seen failing before the fix | Every stack | Next to the code's other tests | `check` | `debugging.md` §1 |
 | Query count | A list endpoint runs a fixed number of queries, not one per row | Backends | `tests/<feature>/` | `check` | §6 |
 | Property-based (bounded) | Invariants hold for generated inputs | Web and API | Next to the unit tests | `check` | §5 |

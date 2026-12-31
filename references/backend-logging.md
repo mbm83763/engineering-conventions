@@ -162,9 +162,11 @@ from fastapi.routing import iter_route_contexts
 from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.routing import compile_path
+from app.core.http.envelope import error_envelope   # security-topics.md §6
 from app.core.logging import request_id_var
 
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+PROBES = {"/health", "/ready"}
 logger = logging.getLogger(__name__)
 
 
@@ -190,8 +192,8 @@ def route_template(scope) -> str:
 
 
 def _reason(raw: bytes) -> str | None:
-    """Why a 4xx/5xx happened: the envelope's error.code (API item 6), else FastAPI's `detail`.
-    A 422 gives field paths and error types only, never the submitted values."""
+    """Why a 4xx/5xx happened: the field paths and error types of a 422, else the envelope's
+    error.code (API item 6) or FastAPI's `detail`. Never the submitted values."""
     try:
         body = json.loads(raw)
     except ValueError:
@@ -199,10 +201,11 @@ def _reason(raw: bytes) -> str | None:
     if not isinstance(body, dict):
         return None
     error = body.get("error")
-    detail = error.get("code") if isinstance(error, dict) else body.get("detail")
-    if isinstance(detail, list):
-        detail = "; ".join(f"{'.'.join(map(str, e.get('loc', ())))}: {e.get('type')}" for e in detail if isinstance(e, dict))
-    return detail[:300] if isinstance(detail, str) and detail else None
+    code, details = (error.get("code"), error.get("details")) if isinstance(error, dict) else (body.get("detail"),) * 2
+    if isinstance(details, list):
+        fields = [f"{'.'.join(map(str, e['loc']))}: {e.get('type')}" for e in details if isinstance(e, dict) and e.get("loc")]
+        code = "; ".join(fields) or code
+    return code[:300] if isinstance(code, str) and code else None
 
 
 class RequestContextMiddleware:
@@ -234,7 +237,7 @@ class RequestContextMiddleware:
             # and X-Request-ID: unmapped errors are logged and answered here instead.
             logger.exception("error.unhandled", extra={"route": route_template(scope)})
             if not started:
-                body = {"error": {"code": "internal", "message": "Something went wrong.", "request_id": request_id}}
+                body = error_envelope("internal_error", "Something went wrong.", request_id)
                 await JSONResponse(body, status_code=500)(scope, receive, send_wrapper)
         finally:
             fields = {
@@ -246,7 +249,8 @@ class RequestContextMiddleware:
             if status >= 400:
                 fields["reason"] = _reason(bytes(error_body))
             level = logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
-            logger.log(level, "http.request.completed", extra=fields)
+            if fields["route"] not in PROBES:   # §1 rule 10
+                logger.log(level, "http.request.completed", extra=fields)
             request_id_var.reset(token)
 
 # app/gateway.py: Starlette runs the last-registered middleware first (outermost). CORS is
@@ -619,9 +623,19 @@ async def test_saved_event_has_correlation_id(caplog, service):  # pytest-asynci
     record = next(r for r in caplog.records if r.getMessage() == "audit.result.saved")
     assert record.correlation_id == "abc-123"
 
-def test_password_is_scrubbed(caplog):
+@pytest.fixture
+def real_logging(capsys):   # the scrubber sits on our own handler, so configure it and read what it writes
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    configure_logging(level="INFO", log_format="json", service="svc", env="test", version="1.0.0")
+    yield lambda: capsys.readouterr().err
+    root.handlers[:] = handlers
+    root.setLevel(level)
+
+def test_password_is_scrubbed(real_logging):   # not caplog: caplog.text leaves out extra fields, so it can't fail
     logging.getLogger("x").warning("authn.login.failure", extra={"password": "hunter2"})
-    assert "hunter2" not in caplog.text
+    line = real_logging()
+    assert '"password": "***"' in line and "hunter2" not in line
 
 # Application Insights export (§5): the distro replaced by an in-memory pipeline, so nothing is sent
 from opentelemetry.instrumentation.logging.handler import LoggingHandler
@@ -684,6 +698,8 @@ if strings.Contains(buf.String(), "hunter2") { t.Error("password not scrubbed") 
 - ASP.NET Core `X-Request-ID` set directly on the response instead of in `Response.OnStarting` (missing from every 500)
 - A 4xx or 5xx `http.request.completed` at INFO when logs are exported at WARNING and up, or a `reason` carrying submitted values
 - `extra=` fields silently dropped by a plain text formatter
+- FastAPI: an `@app.exception_handler(Exception)`; it never runs behind the request-context middleware, or answers without CORS and `X-Request-ID` when that middleware is missing
+- A scrubbing test that asserts on `caplog.text`, which leaves out `extra=` fields and so passes with no scrubber
 - Application Insights auto-instrumentation (requests, dependencies, SQL) left on, tracing/metrics disabled only by argument, or the scrub filter missing from the exporter's handler
 - A log line inside a request with no `request_id`
 - An exception logged as an error *and* re-raised (log-and-throw), or logged anywhere other than the error mapper
