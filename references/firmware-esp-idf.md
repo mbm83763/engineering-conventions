@@ -154,7 +154,7 @@ For production devices (development boards stay open until the design is final):
 
 - **Flash encryption** (Release mode) so a desoldered or dumped flash doesn't reveal keys or firmware. **Development mode** first while iterating — Release mode permanently blocks plaintext re-flashing.
 - **Secure Boot v2** so only images signed with your key run. The signing key lives outside the repo (CI secret or HSM), never on a dev laptop in plain text; losing it means devices can't be updated.
-- **Disable debug interfaces** in production: USB-Serial-JTAG/JTAG via eFuse (or `CONFIG_SECURE_...` soft-disable), ROM download mode restricted (`CONFIG_SECURE_UART_ROM_DL_MODE`/"secure download mode").
+- **Disable debug interfaces** in production: JTAG and USB-Serial-JTAG via eFuse (Secure Boot and flash encryption in Release mode burn it on first boot, unless `CONFIG_SECURE_BOOT_ALLOW_JTAG` is set, so leave that off), ROM download mode restricted with `CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE`, or switched off with `CONFIG_SECURE_DISABLE_ROM_DL_MODE`.
 - **OTA, if the device has it:** over HTTPS with certificate verification (`esp_crt_bundle`), images signed (Secure Boot verifies them), `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE` with the new app marking itself valid only after a self-test, and the anti-rollback security version bumped for security fixes. A device without OTA documents how it's updated (re-provisioning by hand) and what that means for a security fix.
 - **Post-quantum status of the boot chain and update path:**
   - The mask ROM verifies only classical Secure Boot v2 signatures (RSA-3072 / ECDSA), so a device's root of trust is classical for its whole life. Espressif's `esp-pqc` component (ESP-IDF ≥ 6.0) adds a hybrid check, ML-DSA-65 plus the classical signature, in a modified second-stage bootloader on ESP32-C3/C5/C6. It also adds hybrid `X25519MLKEM768` TLS through an mbedTLS override. As of late 2026 it is **evaluation-grade: don't ship it in production**. Mainline mbedTLS / TF-PSA-Crypto is adding ML-DSA first and ML-KEM later.
@@ -177,6 +177,7 @@ For production devices (development boards stay open until the design is final):
 - **Challenge-response design rules** (device side of a proof-of-presence or authentication protocol):
   - The **server** issues the nonce (single use, short TTL, bound to who asked); the device never decides freshness itself.
   - The device signs **a fixed-length, domain-separated digest** (e.g. a 32-byte hash of a context-prefixed message), never arbitrary caller-chosen bytes of arbitrary length — otherwise the device is a general signing oracle.
+  - **A signature proves the device answered, not that it was nearby.** In a relay attack, a second phone next to the device passes the challenge on and returns a genuine signature. Signing can't stop that, and BLE round-trip times vary too much to measure distance. So for proof of presence: keep the nonce's life to seconds, bind it to the user and session, add a second signal where it matters (location, the site's Wi-Fi, a person on site), and write the relay risk that remains in the threat model.
   - The device's private key never leaves it; the server stores only the public key and verifies.
   - Byte layouts (endianness, lengths, encodings) are specified once in the protocol doc with **shared test vectors** that the firmware, the app and the server all assert in their tests.
   - **The protocol is algorithm-agile.** Every signed message starts with a **protocol version byte** that fixes the algorithm and layout, and the server stores the device key's **algorithm next to its public key**. The server accepts only the versions in its config allow-list. Once a device is registered on a newer version, the server rejects the older one *for that device* (no downgrade). Moving to a post-quantum signature is then a new version run side by side, not a breaking change (`security-topics.md` §11).
@@ -248,6 +249,7 @@ done:
 - No rate limit or idle-disconnect on an expensive or connection-holding service
 - A device that signs arbitrary-length, caller-chosen data instead of a fixed-length, domain-separated digest
 - A signed device message with no protocol version byte; a server key record without the key's algorithm; a server that accepts an older version from a device registered on a newer one
+- Proof of presence that rests on the device's signature alone, with no relay attack in the threat model
 - An evaluation-grade PQ component (`esp-pqc`, liboqs) in a production build; a device expected to outlive 2030 with no PQ entry in the threat model or crypto inventory
 - Keys or nonces generated before the RNG has an entropy source
 - `memset` used to wipe secrets; secrets copied to heap buffers
