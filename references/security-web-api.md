@@ -5,25 +5,22 @@ backend architecture (`backend-architecture.md`). Unsafe/safe code for access
 control, misconfiguration, SQL, JWTs, mass assignment and limits is in the
 stack's file, under the same IDs (`backend-fastapi.md`, `backend-hono.md`, `backend-aspnet.md`,
 `backend-go.md`); Python samples here show a rule that reads the same in any
-stack. Entry point and consolidated checklist: `security-owasp.md`.
-Deeper treatment of passwords, sessions, uploads, headers/CSP, rate limits,
-error handling, and logging: `security-topics.md`.
+stack. A03 is in `security-supply-chain.md`, A04 and A07 in `security-auth-crypto.md`.
+Entry point: `security-owasp.md`; review checklist: `reviewing.md` §2. `SKILL.md` lists the files for
+sessions, uploads, headers, rate limits, error replies and security logging.
 
 Code samples are sketches of the *pattern*, not drop-in files — names like
 `Identity`, `OrderManager`, `envelope()` stand for the project's own types.
 
 ## Table of contents
-1. [A01 Broken Access Control (incl. SSRF)](#a01-broken-access-control-incl-ssrf)
-2. [A02 Security Misconfiguration](#a02-security-misconfiguration)
-3. [A03 Software Supply Chain Failures](#a03-software-supply-chain-failures)
-4. [A04 Cryptographic Failures](#a04-cryptographic-failures)
-5. [A05 Injection](#a05-injection)
-6. [A06 Insecure Design](#a06-insecure-design)
-7. [A07 Authentication Failures](#a07-authentication-failures)
-8. [A08 Software or Data Integrity Failures](#a08-software-or-data-integrity-failures)
-9. [A09 Security Logging & Alerting Failures](#a09-security-logging--alerting-failures)
-10. [A10 Mishandling of Exceptional Conditions](#a10-mishandling-of-exceptional-conditions)
-11. [API Security Top 10:2023](#api-security-top-102023)
+- [A01 Broken Access Control (incl. SSRF)](#a01-broken-access-control-incl-ssrf)
+- [A02 Security Misconfiguration](#a02-security-misconfiguration)
+- [A05 Injection](#a05-injection)
+- [A06 Insecure Design](#a06-insecure-design)
+- [A08 Software or Data Integrity Failures](#a08-software-or-data-integrity-failures)
+- [A09 Security Logging & Alerting Failures](#a09-security-logging--alerting-failures)
+- [A10 Mishandling of Exceptional Conditions](#a10-mishandling-of-exceptional-conditions)
+- [API Security Top 10:2023](#api-security-top-102023)
 
 ---
 
@@ -70,13 +67,11 @@ Validate-then-connect leaves a DNS-rebinding window. Where the threat is real (u
 - `IgnoreQueryFilters()` outside an admin repository, or without a justification comment
 - Outbound `httpx`/`fetch`/`HttpClient`/`http.Client` call with a caller-supplied URL and no host allow-list, or with redirects followed
 
----
-
 ## A02 Security Misconfiguration
 
 - Environment-driven config with **secure defaults**: debug, verbose errors, and interactive docs are off unless `ENV=local`.
-- Error responses go through `error-mapper.ts` + envelope (API items 5–6). Never put a raw stack trace, SQL error, or framework debug page on the wire. See `security-topics.md` §6.
-- Security headers are set once in gateway middleware (values in `security-topics.md` §4). CORS follows API item 18.
+- Error responses go through `error-mapper.ts` + envelope (API items 5–6). Never put a raw stack trace, SQL error, or framework debug page on the wire. See `security-errors-logging.md` §6.
+- Security headers are set once in gateway middleware (values in `security-headers-rate-limits.md` §4). CORS follows API item 18.
 - Interactive docs (`/docs`, `/redoc`, `/openapi.json`, Swagger UI) are disabled or auth-gated outside local unless the API is deliberately public.
 - No default credentials, sample accounts, or seeded admin users outside local.
 
@@ -89,83 +84,6 @@ Validate-then-connect leaves a DNS-rebinding window. Where the threat is real (u
 - No security-header middleware; CSP absent, or using `unsafe-inline`/`unsafe-eval` for scripts
 - CORS `allow_origins=["*"]` together with `allow_credentials=True`
 
----
-
-## A03 Software Supply Chain Failures
-
-- **Lockfiles are committed** and CI installs from them, frozen:
-
-| Stack | Lockfile | Frozen install | Audit |
-|---|---|---|---|
-| Python (uv) | `uv.lock` | `uv sync --frozen` | `pip-audit` (or `uv run pip-audit`) |
-| Python (pip) | hashed `requirements.txt` | `pip install --require-hashes --only-binary :all: -r requirements.txt` | `pip-audit -r requirements.txt` |
-| Node | `package-lock.json` / `pnpm-lock.yaml` | `npm ci` / `pnpm install --frozen-lockfile` | `npm audit --omit=dev` / `pnpm audit --prod` |
-| .NET (incl. WPF) | `packages.lock.json` (`RestorePackagesWithLockFile`); for WPF also `.config/dotnet-tools.json` pinning `vpk` (`desktop-wpf.md` §9) | `dotnet restore --locked-mode`, `dotnet tool restore` | `dotnet list package --vulnerable --include-transitive` |
-| Go | `go.sum` (+ `GOFLAGS=-mod=readonly` in CI) | `go mod download && go mod verify` | `govulncheck ./...` (reports only vulnerable code that's actually reachable) |
-| Android (Gradle) | `gradle/verification-metadata.xml` (dependency verification) + version catalog + wrapper checksum (`distributionSha256Sum`) | `./gradlew --dependency-verification strict build` | OWASP `dependency-check` Gradle plugin, or the platform's dependency scanning (Dependabot / Renovate) |
-| Flutter (pub) | `pubspec.lock` + `ios/Podfile.lock` (+ the Gradle row above for `android/`) | `flutter pub get --enforce-lockfile` | OSV-Scanner over `pubspec.lock`, or the platform's dependency scanning (Dependabot `pub` ecosystem); check the licence of every new package |
-| Solidity (Foundry) | `lib/` git submodules pinned to release tags (the commit is recorded in the repo) + `remappings.txt` | `git submodule update --init --recursive` (never `forge update` in CI) | GitHub security advisories for each dependency (OpenZeppelin publishes them); Slither's dependency checks; an audit for anything new that holds value (`contracts-solidity.md` §2, §6) |
-| ESP-IDF | `dependencies.lock` (component manager) + a pinned IDF version | `idf.py reconfigure` with the lockfile committed (fails on drift) | Espressif security advisories for the pinned IDF; the `esp-idf-sbom` tool (generate an SPDX SBOM for the project, then run its vulnerability `check` against it) |
-
-- A new dependency is a decision, not a reflex. Prefer the stdlib or a package already present. Check that it's maintained and is the real name (typosquats such as `requets` or `python-dateutils`). Check its install scripts (`postinstall`) for Node.
-- **Python installs use wheels only.** Installing a source distribution runs its build backend or `setup.py`. With uv, set `no-build = true` under `[tool.uv]` in `pyproject.toml`; with pip, pass `--only-binary :all:`, in Dockerfiles too. For a package that has no wheel, allow that one by name with a comment saying why: `no-binary-package = ["<name>"]` (uv) or `--no-binary <name>` (pip). The project itself and editable installs still build. This doesn't stop code that runs on import or from a `.pth` file, which a wheel can also carry, so the next rule applies as well.
-- **New Python releases wait 7 days**, so a malicious upload has time to be reported and removed. With uv, set `exclude-newer = "7 days"` under `[tool.uv]`. Keep it in the project, not only in a user-level `uv.toml`: uv records it in `uv.lock`, and `uv sync --locked` fails wherever the setting differs. For an urgent security fix, exempt that one package with `exclude-newer-package = { <name> = false }` and a comment, and remove it once the release is 7 days old. With pip, pass `--uploaded-prior-to P7D` when choosing versions; older pip (26.0, for example) accepts only a date there.
-- Pin base images and CI actions to a version or digest (`actions/checkout@<sha>`), never `latest`/`main`.
-- Running the audit commands locally is part of reviewing any change that touches a manifest or lockfile.
-
-**Flags:**
-- A dependency added or bumped without the lockfile changing in the same commit
-- Ranges loosened in a manifest (`*`, `latest`, `>=` with no upper bound)
-- A known high/critical advisory left unaddressed without a comment
-- CI using `npm install` / unfrozen sync instead of the frozen install
-- Python: a uv project without `no-build` and `exclude-newer` in `[tool.uv]`; `pip install` in a Dockerfile or CI without `--only-binary :all:`; a wheel or release-age exception with no comment
-- Go: a `replace` directive pointing at a local path or fork with no comment; `go.sum` entries deleted to "fix" a build
-- Gradle: dependency verification off, or a repository added (`maven { url ... }`) without content filtering
-- Solidity: a dependency on a branch or `master`; `forge update` run in CI; library code copied into `src/`
-- pub: `pubspec.lock` not committed for an app; `dependency_overrides` with no comment; a git dependency without a `ref:` pinned to a commit
-
----
-
-## A04 Cryptographic Failures
-
-- **Passwords:** Argon2id (preferred) or bcrypt. Parameters and per-stack code are in `security-topics.md` §1.
-- **Access-granting values** (reset tokens, API keys, session IDs, invite codes) come from a CSPRNG only.
-- **Comparisons of secrets/signatures** are constant-time.
-- **Encryption at rest** uses an authenticated mode (AES-256-GCM) via a vetted library or a platform feature (TDE, KMS envelope encryption with a **symmetric** key-encryption key). Keys come from `app/core/secrets.ts` / a secrets manager. Never write custom crypto.
-- TLS on every hop that leaves the process, including service-to-service calls and DB connections (`sslmode=require`, `Encrypt=True`). Prefer **TLS 1.3**, and never pin a version, cipher or group list that drops TLS 1.3 or the hybrid post-quantum group `X25519MLKEM768`.
-- **Post-quantum readiness and crypto-agility** (harvest-now-decrypt-later, algorithm ids in formats, algorithms stored with keys, the crypto inventory): `security-topics.md` §11.
-- Sensitive data (card numbers, national IDs, credentials) is minimized: don't store what you don't need, mask on display, and keep it out of URLs, which end up in logs and history.
-
-| Need | Python | TypeScript (Node) | .NET | Go |
-|---|---|---|---|---|
-| Random token | `secrets.token_urlsafe(32)` | `randomBytes(32).toString('base64url')` | `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))` | `b := make([]byte, 32); rand.Read(b)` (`crypto/rand`) → `base64.RawURLEncoding.EncodeToString(b)` |
-| Constant-time compare | `hmac.compare_digest(a.encode(), b.encode())` — bytes: a `str` with a non-ASCII character (a header can carry one) raises `TypeError` | `timingSafeEqual(a, b)` — equal-length `Buffer`s only; compare lengths first or compare digests | `CryptographicOperations.FixedTimeEquals(a, b)` | `subtle.ConstantTimeCompare(a, b) == 1`; `hmac.Equal` for MACs |
-| AEAD encryption | `cryptography` `AESGCM` with a 32-byte key, random 12-byte nonce per message | `createCipheriv('aes-256-gcm', key, iv)` + `getAuthTag()` | `AesGcm` | `aes.NewCipher(key32)` + `cipher.NewGCM`, random nonce of `gcm.NonceSize()` bytes |
-| Store a token for lookup | store `sha256(token)`, never the token | same | same | same |
-
-```python
-# unsafe
-reset_token = str(random.randint(100000, 999999))  # guessable, not a CSPRNG
-if provided == stored_token: ...                    # timing leak
-
-# safe
-reset_token = secrets.token_urlsafe(32)
-store(token_hash=hashlib.sha256(reset_token.encode()).hexdigest(), expires_at=now + timedelta(minutes=15))
-if not hmac.compare_digest(hashlib.sha256(provided.encode()).hexdigest(), row.token_hash): raise InvalidToken()
-```
-
-**Flags:**
-- Hand-rolled crypto, ECB mode, static or reused IVs/nonces
-- Passwords hashed with a fast hash (MD5/SHA-*), or encrypted reversibly
-- `==` / `===` / `.Equals` / `bytes.Equal` on a token, HMAC, or API key
-- `hmac.compare_digest` on `str` values from a request (a non-ASCII character raises `TypeError`, a 500)
-- `random`, `Math.random`, `new Random()` or `math/rand` producing anything security-relevant
-- Plaintext tokens stored where a hash would do
-- Sensitive values in query strings or path segments
-- TLS capped at 1.2, or a cipher/group list that excludes the hybrid PQ group; data keys wrapped with RSA/ECDH; AES-128 chosen for new encryption (`security-topics.md` §11)
-
----
-
 ## A05 Injection
 
 - **SQL is parameterized, always.** Dynamic *identifiers* (sort column, direction, table) are allow-listed through a `schema/` enum (API item 4) and mapped to real columns, never interpolated. `LIKE` input escapes `%`, `_`, and the escape character.
@@ -173,7 +91,7 @@ if not hmac.compare_digest(hashlib.sha256(provided.encode()).hexdigest(), row.to
 - **Encode output at the sink** (API item 19): HTML-escape for HTML, attribute-escape for attributes, header-safe for headers. Schema validation does not protect against injection.
 - **Templates:** never build a template from input (server-side template injection). Input goes in as template *data*.
 - **Untrusted input is deserialized** with data-only formats only (A08).
-- **XML is parsed with a hardened parser** — DTDs, external general and parameter entities, and XInclude disabled — or not accepted at all. This blocks XXE (file disclosure / SSRF) and entity-expansion DoS, and applies to XML hidden inside other formats (SVG, DOCX/XLSX, SAML). Per-stack config and CSV/spreadsheet formula injection: `security-topics.md` §10.
+- **XML is parsed with a hardened parser** — DTDs, external general and parameter entities, and XInclude disabled — or not accepted at all. This blocks XXE (file disclosure / SSRF) and entity-expansion DoS, and applies to XML hidden inside other formats (SVG, DOCX/XLSX, SAML). Per-stack config and CSV/spreadsheet formula injection: `security-uploads-parsing.md` §10.
 
 *Code per stack: A05 in the stack's file.*
 
@@ -191,9 +109,7 @@ subprocess.run(["git", "log", "--end-of-options", ref, "--"], check=True, timeou
 - `shell=True`, `child_process.exec`, `exec.Command("sh", "-c", …)`, `eval`, `exec`, or `new Function` on anything derived from input
 - A template string compiled from input (`Template(user_text)`, `Environment().from_string(user_text)`)
 - An XML parser on untrusted input left at defaults (DTD/external entities enabled), or XML accepted where JSON would do
-- A CSV/XLSX export built from user data without neutralizing leading `= + - @` (formula injection — `security-topics.md` §10)
-
----
+- A CSV/XLSX export built from user data without neutralizing leading `= + - @` (formula injection — `security-uploads-parsing.md` §10)
 
 ## A06 Insecure Design
 
@@ -223,50 +139,6 @@ if result.rowcount != 1:
 - A later step of a multi-step flow that doesn't verify the earlier step was completed by the same caller
 - A status changed directly from input instead of through the state machine
 - A read-then-write on a counter, balance, or single-use resource with no lock or conditional update
-
----
-
-## A07 Authentication Failures
-
-- Auth is centralized in `auth.middleware.ts` (API item 9). Features never parse credentials themselves.
-- **JWT:** pin the expected algorithm(s) as an allow-list from config (never taken from the token), reject `none`, and verify signature, `exp`, `nbf`, `iss`, and `aud` on every request. Keep clock skew small. Access tokens are short-lived. Refresh tokens rotate on use, and a reused refresh token revokes the whole family (`security-topics.md` §2).
-- **Credential endpoints** (login, OTP, reset) get strict per-account *and* per-IP limits (`security-topics.md` §5). They return generic errors: "invalid credentials", never "user not found".
-- **Recovery** never reveals whether an account exists. Reset tokens are single-use, short-lived, and stored hashed (A04).
-- **MFA:** for sensitive operations, step up to MFA even inside an existing session.
-- **Post-quantum:** RS256/ES256 tokens are fine for now: they're short-lived and verified in real time. When the IdP or your own issuer moves to ML-DSA (RFC 9964), adding it is a change to the config allow-list, with old and new accepted side by side during the rollout (`security-topics.md` §11).
-
-*Code per stack: A07 in the stack's file.*
-
-**Flags:**
-- Signature verification disabled, algorithms not pinned, or audience/issuer unchecked
-- Different error messages, status codes, or timings for "unknown user" vs "wrong password"
-- Auth cookies missing `HttpOnly`/`Secure`/`SameSite`
-- No rate limit on a credential-checking endpoint
-- Reset/OTP tokens that are reusable, long-lived, or stored in plaintext
-
-### OAuth / OIDC flows
-
-When the app implements an OAuth/OIDC flow itself (not merely validating a
-bearer token — that's the JWT rules above), the *flow* has its own failure
-modes. ASVS 5.0 V10 is the depth reference.
-
-- **`redirect_uri`: exact-string match against a pre-registered allow-list.** No `startsWith`, no regex, no wildcard subdomain/path — each is a bypass. The allow-list contains no `localhost`, loopback, link-local (`169.254/16`), or internal hosts, or the flow becomes an SSRF/token-leak primitive.
-- **`state`: cryptographically random, single-use, bound to the session**, and verified on callback. The same control covers any account-linking endpoint (linking without `state` is CSRF that attaches the victim's account to the attacker).
-- **PKCE on every authorization-code flow** (public clients especially): require `code_challenge` at authorize and validate `code_verifier` at the token endpoint. For OIDC, generate and validate `nonce` in the ID token — together these stop authorization-code injection.
-- **Scopes:** validate the requested `scope` against what the client is registered for and what the user consented to; issue only approved scopes, never echo back a broadened set.
-- **Token type:** a resource API accepts an **access token**, not an ID token. Validate `token_type`/`aud`; reject an ID token presented as authorization.
-- **Multi-tenant:** bind the issuer to the tenant and reject a code/token minted for another tenant. Don't accept tenant A's authorization code at tenant B's callback.
-- **Token transport:** tokens never travel in a URL query/fragment (they leak via `Referer` and history). Storage follows `security-topics.md` §9 (memory or `HttpOnly` cookie, never web storage).
-
-**Flags:**
-- `redirect_uri` matched with `startsWith`/regex/wildcard, or an allow-list containing localhost/internal hosts
-- `state` absent, reused, or not session-bound; account-linking endpoint with no `state`
-- No PKCE enforcement at the token endpoint; OIDC `nonce` not validated
-- Requested `scope` not checked against registration/consent
-- A protected API accepting an ID token where an access token is required
-- A token placed in a redirect URL's query or fragment
-
----
 
 ## A08 Software or Data Integrity Failures
 
@@ -311,11 +183,9 @@ async def receive_webhook(request: Request) -> None:
 - Any unsafe deserializer reachable from input
 - A CDN `<script>` with no `integrity` attribute or no pinned version
 
----
-
 ## A09 Security Logging & Alerting Failures
 
-- Log security events with a correlation/request ID, using the shared event vocabulary in `security-topics.md` §7. That covers authn success and failure, authz denials, validation failures on sensitive endpoints, privilege changes, admin actions, rejected webhooks, and rate-limit trips. Domain events (`events/`, Observer) are the natural hook for an audit trail.
+- Log security events with a correlation/request ID, using the shared event vocabulary in `security-errors-logging.md` §7. That covers authn success and failure, authz denials, validation failures on sensitive endpoints, privilege changes, admin actions, rejected webhooks, and rate-limit trips. Domain events (`events/`, Observer) are the natural hook for an audit trail.
 - **Never log secrets or sensitive personal data** (API item 20 + the Environment Restrictions in `~/.claude/CLAUDE.md`). Mask using the masking rule.
 - Use structured logging (fields), never string concatenation, so newlines and control characters in input can't forge log lines.
 - Detection only works if something watches the logs. Record in the design which events should alert, even if alert wiring lives outside the repo.
@@ -332,8 +202,6 @@ logger.warning("authn.login.failure", extra={"actor": pseudonymize(username), "r
 - An authn/authz failure path that returns without logging
 - Input concatenated into a log message
 - A token, password, OTP, or unmasked sensitive identifier in a log line or exception message
-
----
 
 ## A10 Mishandling of Exceptional Conditions
 
@@ -377,8 +245,6 @@ except EligibilityUnavailable:
 - An outbound HTTP/DB call with no timeout
 - A retry loop with no cap, or retries on a non-idempotent write
 
----
-
 ## API Security Top 10:2023
 
 Most of these are covered by the API design conventions in
@@ -390,7 +256,7 @@ the extra rule each needs.
 | API1 | Broken Object Level Authorization (BOLA) | A01, API item 17 | Owner-scoped repository queries. An ID from the path is never sufficient on its own |
 | API2 | Broken Authentication | A07, API item 9 | — |
 | API3 | Broken Object Property Level Authorization | `schema/` + `responses/` | Separate request schemas per operation that reject unknown fields. `responses/` DTOs allow-list fields; an entity is never serialized directly. Privileged fields (`role`, `status`, `owner_id`, `balance`, `credit_limit`) can't be written through a general update |
-| API4 | Unrestricted Resource Consumption | API items 3, 8 | Enforce a **maximum** page size (not just a default), body-size limits, upload limits (`security-topics.md` §3), timeouts, and bounds on expensive operations (exports, full-text search) |
+| API4 | Unrestricted Resource Consumption | API items 3, 8 | Enforce a **maximum** page size (not just a default), body-size limits, upload limits (`security-uploads-parsing.md` §3), timeouts, and bounds on expensive operations (exports, full-text search) |
 | API5 | Broken Function Level Authorization | A01, API item 17 | Admin routes in a separate route group with their own scope. Never infer privilege from the URL alone |
 | API6 | Unrestricted Access to Sensitive Business Flows | A06 | Flow-level limits on anything worth automating (OTP sends, payments, sign-ups, promo redemption): per-account and per-device caps, velocity checks |
 | API7 | Server-Side Request Forgery | A01 (SSRF) | — |

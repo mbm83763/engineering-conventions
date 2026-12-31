@@ -229,7 +229,7 @@ app.Use((context, next) =>
 {
     context.Response.OnStarting(() =>
     {
-        foreach (var (name, value) in SecurityHeaders) context.Response.Headers[name] = value;   // security-topics.md §4
+        foreach (var (name, value) in SecurityHeaders) context.Response.Headers[name] = value;   // security-headers-rate-limits.md §4
         return Task.CompletedTask;
     });
     return next(context);

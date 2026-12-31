@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 700" width="960" height="700" role="img" aria-labelledby="title desc">
   <title id="title">How the engineering-conventions skill routes work</title>
-  <desc id="desc">Ten kinds of task on the left connect to SKILL.md in the middle, which loads one group of reference files on the right: backend, frontend, mobile (Android or Flutter), desktop (WPF), smart contracts (Solidity), firmware, any-stack, or security (plus the product-analytics companion). Five rules at the bottom apply to every task.</desc>
+  <desc id="desc">Ten kinds of task on the left connect to SKILL.md in the middle, which loads one group of reference files on the right: backend, frontend, mobile (Android or Flutter), desktop (WPF), smart contracts (Solidity), firmware, any-stack, or security. Five rules at the bottom apply to every task.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
@@ -112,29 +112,29 @@
   <rect class="panel" x="560" y="106" width="368" height="64" rx="8"/>
   <circle class="g-be" cx="578" cy="124" r="5"/>
   <text class="t1" x="590" y="128.5" font-size="13" font-weight="700">Backend</text>
-  <text class="t2 mono" x="578" y="148" font-size="12">backend-architecture · backend-function-apps</text>
-  <text class="t2 mono" x="578" y="164" font-size="12">backend-database · backend-logging · &lt;stack&gt;</text>
+  <text class="t2 mono" x="578" y="148" font-size="12">backend-&lt;stack&gt; · backend-architecture</text>
+  <text class="t2 mono" x="578" y="164" font-size="12">-database · -logging · -patterns · -function-apps</text>
 
   <rect class="panel" x="560" y="178" width="368" height="64" rx="8"/>
   <circle class="g-fe" cx="578" cy="196" r="5"/>
   <text class="t1" x="590" y="200.5" font-size="13" font-weight="700">Frontend</text>
-  <text class="t2 mono" x="578" y="220" font-size="12">frontend-data-layer · frontend-ui-interaction</text>
-  <text class="t2 mono" x="578" y="236" font-size="12">frontend-app-shell-and-quality · frontend-ux</text>
+  <text class="t2 mono" x="578" y="220" font-size="12">frontend-data-layer · frontend-ux · -styling</text>
+  <text class="t2 mono" x="578" y="236" font-size="12">-motion · -tables-dnd · -app-shell-and-quality</text>
 
   <rect class="panel" x="560" y="250" width="368" height="50" rx="8"/>
   <circle class="g-mo" cx="578" cy="266" r="5"/>
   <text class="t1" x="590" y="270.5" font-size="13" font-weight="700">Mobile</text>
-  <text class="t2 mono" x="578" y="290" font-size="12">mobile-android · mobile-flutter</text>
+  <text class="t2 mono" x="578" y="290" font-size="12">mobile-android · mobile-flutter · *-ble</text>
 
   <rect class="panel" x="560" y="308" width="368" height="50" rx="8"/>
   <circle class="g-dt" cx="578" cy="324" r="5"/>
   <text class="t1" x="590" y="328.5" font-size="13" font-weight="700">Desktop</text>
-  <text class="t2 mono" x="578" y="348" font-size="12">desktop-wpf</text>
+  <text class="t2 mono" x="578" y="348" font-size="12">desktop-wpf · desktop-wpf-security-release</text>
 
   <rect class="panel" x="560" y="366" width="368" height="50" rx="8"/>
   <circle class="g-sc" cx="578" cy="382" r="5"/>
   <text class="t1" x="590" y="386.5" font-size="13" font-weight="700">Smart contracts</text>
-  <text class="t2 mono" x="578" y="406" font-size="12">contracts-solidity</text>
+  <text class="t2 mono" x="578" y="406" font-size="12">contracts-solidity · contracts-dapp</text>
 
   <rect class="panel" x="560" y="424" width="368" height="50" rx="8"/>
   <circle class="g-fw" cx="578" cy="440" r="5"/>
@@ -144,13 +144,13 @@
   <rect class="panel" x="560" y="482" width="368" height="64" rx="8"/>
   <circle class="g-any" cx="578" cy="500" r="5"/>
   <text class="t1" x="590" y="504.5" font-size="13" font-weight="700">Any stack</text>
-  <text class="t2 mono" x="578" y="524" font-size="12">debugging · tooling-and-config · git-and-release</text>
+  <text class="t2 mono" x="578" y="524" font-size="12">debugging · testing · tooling-* · git-and-release</text>
   <text class="t2 mono" x="578" y="540" font-size="12">product-analytics · analytics-* (4 files)</text>
 
   <rect class="panel" x="560" y="554" width="368" height="50" rx="8"/>
   <circle class="g-sec" cx="578" cy="570" r="5"/>
   <text class="t1" x="590" y="574.5" font-size="13" font-weight="700">Security</text>
-  <text class="t2 mono" x="578" y="594" font-size="12">security-owasp → ten detail files</text>
+  <text class="t2 mono" x="578" y="594" font-size="12">reviewing · security-owasp · 13 topic files</text>
 
   <!-- always-apply rules -->
   <text class="t2" x="32" y="626" font-size="11" font-weight="700" letter-spacing="1">ALWAYS APPLY, ON EVERY TASK</text>

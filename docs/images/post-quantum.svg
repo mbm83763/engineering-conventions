@@ -28,7 +28,7 @@
   <rect class="bg" x="0.5" y="0.5" width="959" height="603" rx="12"/>
 
   <text class="t1" x="32" y="44" font-size="22" font-weight="700">Post-quantum readiness: two risks, two clocks</text>
-  <text class="t2" x="32" y="68" font-size="14">A quantum computer would break RSA and elliptic-curve crypto; symmetric crypto survives. Rules: <tspan class="mono" font-size="13">security-topics.md §11</tspan>.</text>
+  <text class="t2" x="32" y="68" font-size="14">A quantum computer would break RSA and elliptic-curve crypto; symmetric crypto survives. Rules: <tspan class="mono" font-size="13">security-post-quantum.md §11</tspan>.</text>
 
   <!-- timeline: 2026 at x=80, 80 px per year -->
   <text class="t2" x="32" y="102" font-size="11" font-weight="700" letter-spacing="1">WHY NOW</text>
