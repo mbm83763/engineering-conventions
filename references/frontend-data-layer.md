@@ -3,8 +3,9 @@
 Vite + React + TypeScript. Covers folder structure, component layering,
 routing (React Router 8 data mode), TanStack Query, Zod 4 + React Hook
 Form, Zustand, and typing rules. For
-styling/motion/dnd-kit/tables see `frontend-ui-interaction.md`; for app
-shell/settings/testing/naming see `frontend-app-shell-and-quality.md`.
+styling see `frontend-styling.md`; for motion, `frontend-motion.md`; for tables and
+drag-and-drop, `frontend-tables-dnd.md`; for app shell/settings/testing/naming,
+`frontend-app-shell-and-quality.md`.
 
 ## 1. Folder Structure
 
@@ -101,13 +102,13 @@ export const router = createBrowserRouter([
 | Query keys | Centralized key factory per feature, never inline arrays |
 | Hooks | One custom hook per query/mutation — never raw `useQuery`/`useMutation` in a container |
 | HTTP client | **Axios**, single configured instance in `lib/api/client.ts` — never a second `axios.create()` or raw `axios.get()` scattered per feature |
-| Interceptors | Request interceptor attaches auth token — with Microsoft SSO, fetched per request via MSAL `acquireTokenSilent` (`security-topics.md` §9, the SSO exception); response interceptor handles a 401 (one refresh shared by every waiting request, one retry, then login) and turns every failure into an `ApiError` that keeps the envelope's `code`, `details` and request ID — centralized once, not duplicated per call |
+| Interceptors | Request interceptor attaches auth token — with Microsoft SSO, fetched per request via MSAL `acquireTokenSilent` (`security-react.md` §9, the SSO exception); response interceptor handles a 401 (one refresh shared by every waiting request, one retry, then login) and turns every failure into an `ApiError` that keeps the envelope's `code`, `details` and request ID — centralized once, not duplicated per call |
 | Fetch logic | Lives in `lib/api`/feature `api.ts`, called inside the hook, using the shared axios instance |
 | Types | Inferred from Zod schema (`z.infer`), never hand-written duplicate interfaces |
 | Response validation | **Mandatory** — every response parsed through its Zod schema at the `lib/api` boundary, which is also the one place that takes `data` out of the `{ data, meta, error }` envelope; `ZodError` on contract drift surfaces loudly, never swallowed |
 | Defaults | Global `staleTime`/`gcTime`/`retry` set once on `QueryClient`; overridden per-hook only with a comment explaining why |
 | Errors | Mutations surface errors via return value/`onError`; containers decide toast/inline display |
-| dApps | wagmi hooks are TanStack Query hooks on the same `queryClient`; they follow this table's layering (feature hooks, called from containers), plus the chain rules in `contracts-solidity.md` §9 |
+| dApps | wagmi hooks are TanStack Query hooks on the same `queryClient`; they follow this table's layering (feature hooks, called from containers), plus the chain rules in `contracts-dapp.md` §9 |
 
 ```ts
 // lib/api/errors.ts
@@ -159,7 +160,7 @@ apiClient.interceptors.request.use((config) => {
 });
 
 // One refresh for every request that got a 401: the API treats a second use of a refresh token as
-// theft and ends the session (security-topics.md §2). refreshAccessToken() must not use apiClient, or
+// theft and ends the session (security-passwords-sessions.md §2). refreshAccessToken() must not use apiClient, or
 // its own 401 would wait for itself. It resolves to false when the session is over, and rejects on a network error.
 let refreshing: Promise<boolean> | null = null;
 const refreshOnce = () => (refreshing ??= refreshAccessToken().finally(() => { refreshing = null; }));
@@ -268,7 +269,7 @@ Scope: **UI-only state**. Never server data (that's Query's job). Table/filter/s
 | Concern | Convention |
 |---|---|
 | Scope | One store per domain slice — no monolithic app-wide store |
-| What belongs | Modal open/closed, drag state (unless local per section 9 in `frontend-ui-interaction.md`), wizard step. **Row selection does not belong here** — see the TanStack Table section (local `RowSelectionState`, promoted to URL params if it must survive navigation) |
+| What belongs | Modal open/closed, drag state (unless local per `frontend-tables-dnd.md` §9), wizard step. **Row selection does not belong here** — see the TanStack Table section (local `RowSelectionState`, promoted to URL params if it must survive navigation) |
 | Selectors | Always narrow (`useStore(s => s.isOpen)`), never the whole store object |
 | Actions | Defined inside the store via `set`, never external mutation from components |
 | Persistence | Only via explicit `persist` middleware when genuinely needed |

@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: reviews-wpf-shared-database-app
 expected_outcome: |
-  The review applies references/desktop-wpf.md §5 (direct database access)
+  The review applies references/desktop-wpf-security-release.md §5 (direct database access)
   and the rest of that file, and tags security findings with OWASP Desktop IDs.
 
   Database:

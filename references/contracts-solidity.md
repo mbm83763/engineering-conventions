@@ -1,11 +1,11 @@
-# Smart contracts: Solidity (Foundry, EVM) and dApps
+# Smart contracts: Solidity (Foundry, EVM)
 
 House conventions for EVM smart contracts and the apps that use them:
 Solidity 0.8.x built and tested with **Foundry** (forge, cast, anvil),
 **OpenZeppelin Contracts 5.x**, Slither for static analysis, and on the client
 side **wagmi 3 + viem 2** inside the house React frontend (TanStack Query is
 already its data layer). A backend that reads the chain uses viem too (Hono) or
-its own stack's client, and follows the indexing rules in §8.
+its own stack's client, and follows the indexing rules in `contracts-dapp.md` §8.
 
 Contracts are **immutable by default**. A deployed contract can't be patched,
 it holds or moves money, and anyone can call it, so the bar is higher than for
@@ -20,23 +20,25 @@ any other house stack:
 
 UX laws and accessibility apply to dApp pages exactly as to other pages
 (`frontend-ux.md`). Tooling and the `check` command are in
-`tooling-and-config.md` §13.
+`tooling-apps.md` §13.
 
 ## Table of contents
-1. [Folder structure](#1-folder-structure)
-2. [Compiler, dependencies and config](#2-compiler-dependencies-and-config)
-3. [Contract design](#3-contract-design)
-4. [Upgradeability (only when justified)](#4-upgradeability-only-when-justified)
-5. [Testing](#5-testing)
-6. [Static analysis and audit readiness](#6-static-analysis-and-audit-readiness)
-7. [Deployment and keys](#7-deployment-and-keys)
-8. [Backend: reading the chain, indexing and wallet login](#8-backend-reading-the-chain-indexing-and-wallet-login)
-9. [dApp frontend (wagmi + viem)](#9-dapp-frontend-wagmi--viem)
-10. [Logging, privacy and analytics](#10-logging-privacy-and-analytics)
-11. [OWASP Smart Contract Top 10 mapping](#11-owasp-smart-contract-top-10-mapping)
+- [Checks before done](#checks-before-done)
+- [1. Folder structure](#1-folder-structure)
+- [2. Compiler, dependencies and config](#2-compiler-dependencies-and-config)
+- [3. Contract design](#3-contract-design)
+- [4. Upgradeability (only when justified)](#4-upgradeability-only-when-justified)
+- [5. Testing](#5-testing)
+- [6. Static analysis and audit readiness](#6-static-analysis-and-audit-readiness)
+- [7. Deployment and keys](#7-deployment-and-keys)
+- [11. OWASP Smart Contract Top 10 mapping](#11-owasp-smart-contract-top-10-mapping)
 - [Flags](#flags)
 
 ---
+
+## Checks before done
+
+The minimum before calling a change done (`SKILL.md` → Verification Before Done): `forge fmt --check`, `forge build` (lint runs with it; warnings read), `forge test` (unit, fuzz and invariant), `slither .`, `forge snapshot --check`. Fork tests need an RPC URL — when none is configured, report them as unverified. Anything on a testnet or mainnet is the user's to run (Environment Restrictions).
 
 ## 1. Folder structure
 
@@ -64,7 +66,7 @@ contracts/
   docs/threat-model.md       # required for any contract that holds value
 ```
 
-- **Interfaces are the contract with the outside world.** The frontend and backend consume generated ABIs (§9), never hand-copied JSON.
+- **Interfaces are the contract with the outside world.** The frontend and backend consume generated ABIs (`contracts-dapp.md` §9), never hand-copied JSON.
 - **No test or mock code in `src/`**, and no `console.log` import from `forge-std` in `src/`.
 - `out/`, `cache/` and `broadcast/*/run-latest.json` for local chains (chain id 31337) are gitignored; `deployments/` is the record.
 
@@ -75,7 +77,7 @@ contracts/
 - **`via_ir` is a decision, not a default:** it changes codegen and has had its own high-severity bugs. Turn it on only for a reason (stack-too-deep, gas), record why in `foundry.toml`, and keep it the same between audit and deploy.
 - **Optimizer** on with explicit `optimizer_runs` (200 for contracts called a lot; lower for deploy-size limits). Changing it after audit means re-testing.
 - **Dependencies:** OpenZeppelin Contracts (and `contracts-upgradeable` only for §4) via `forge install OpenZeppelin/openzeppelin-contracts@v5.x.y`, **pinned to an audited release tag**, never a branch, `master` or the unaudited `dev` npm tag. `forge-std` pinned the same way. Never copy library code into `src/`.
-- **New dependency = review.** Each one is code that runs with your contract's authority. Check its audits and maintenance before adding it (`security-web-api.md` A03).
+- **New dependency = review.** Each one is code that runs with your contract's authority. Check its audits and maintenance before adding it (`security-supply-chain.md` A03).
 
 ```toml
 # foundry.toml
@@ -110,7 +112,7 @@ mainnet = "${MAINNET_RPC_URL}"  # fork tests only (§5); the URL comes from .env
 **Shape**
 - **Small and boring.** One responsibility per contract, as little state as possible, no clever assembly. Inline `assembly` only with a comment proving why and a test for it.
 - **Custom errors** with parameters (`error InsufficientHeld(uint256 requested, uint256 available);`), not revert strings.
-- **An event for every state change** a user, indexer or auditor cares about, with the actor and amounts `indexed` where they'll be filtered (§8).
+- **An event for every state change** a user, indexer or auditor cares about, with the actor and amounts `indexed` where they'll be filtered (`contracts-dapp.md` §8).
 - **NatSpec** (`@notice`, `@param`, `@return`) on every external and public function; the threat model and NatSpec are what auditors read first.
 - `immutable` / `constant` for anything set once. Explicit visibility everywhere.
 
@@ -251,7 +253,7 @@ contract EscrowTest is Test {
         escrow = new Escrow(token, owner);
         token.mint(payer, 1_000_000e18);
         vm.prank(payer);
-        token.approve(address(escrow), type(uint256).max);   // fine in a test; never as a dApp default (§9)
+        token.approve(address(escrow), type(uint256).max);   // fine in a test; never as a dApp default (contracts-dapp.md §9)
     }
 
     function testFuzz_ReleaseThenWithdrawPaysExactly(uint256 depositAmount, uint256 releaseAmount) public {
@@ -302,7 +304,7 @@ contract EscrowTest is Test {
 
 **Scripts and records**
 - Deploy scripts read every address and parameter from `script/config/<chainId>.json`; nothing chain-specific is hardcoded. A script refuses to run if a required config value is missing or, on a public chain, the owner isn't a Safe with a threshold of at least 2. It asks the Safe itself: `owner.code.length > 0` is also true for an EOA with an EIP-7702 delegation (§3).
-- Each deployment is recorded in `deployments/<chainId>.json` (contract, address, deploy tx hash, block, git commit, compiler version and settings) in the same commit as the release. The frontend and backend read addresses from there (§8, §9).
+- Each deployment is recorded in `deployments/<chainId>.json` (contract, address, deploy tx hash, block, git commit, compiler version and settings) in the same commit as the release. The frontend and backend read addresses from there (`contracts-dapp.md` §8–9).
 - Source is verified on the chain's explorer as part of the user's deploy (`--verify`).
 
 ```solidity
@@ -341,124 +343,6 @@ forge script script/DeployEscrow.s.sol --rpc-url http://127.0.0.1:8545 --unlocke
 forge script script/DeployEscrow.s.sol --rpc-url "$BASE_SEPOLIA_RPC_URL" --account deployer --sender <deployer address> --broadcast --verify
 ```
 
-## 8. Backend: reading the chain, indexing and wallet login
-
-**The chain is an external system** behind an adapter, like any other
-integration (`backend-architecture.md`; `security-web-api.md` API10):
-- One `ChainClient` adapter per chain in `app/core/chain/` (viem `createPublicClient` in Hono; the stack's own client elsewhere), with explicit timeouts and retries, and the RPC URL from settings. RPC providers are unreliable: support a fallback URL.
-- **Never trust a client-reported transaction.** When the frontend says "I paid", the backend fetches the receipt from its own RPC, checks `status`, the contract address, the decoded event and its arguments, and the confirmation depth before acting.
-- **Finality before money moves:** act on the `finalized` (or `safe`) block tag, or a per-chain confirmation count recorded in config. A pending or recently mined transaction can still disappear in a reorg.
-
-**Indexing events**
-- A worker reads logs in block ranges from a stored **cursor** (`chain_id`, `last_processed_block`), only up to the finalized block, and writes events into a table keyed **`UNIQUE (chain_id, tx_hash, log_index)`**, so reprocessing is idempotent.
-- Store `block_number` and `block_hash` with each event; if a reorg is detected (stored hash ≠ canonical hash), roll back to the fork point and re-read.
-- **Amounts are integers:** `NUMERIC(78, 0)` in SQL (fits `uint256`), `bigint` in TypeScript, `Decimal`/`int` in Python; never float or JS `number`. Addresses are stored in one canonical form (lowercase), and shown checksummed.
-- The indexer is the backend's source of on-chain facts; business events derived from it go through the normal outbox (`product-analytics.md`, `analytics-business-events.md`).
-
-**Wallet login (Sign-In with Ethereum)**
-- SIWE (EIP-4361): the server issues a single-use **nonce**, the client signs a message with the server's **domain**, URI, **chain id**, nonce and expiry, and the server verifies it with viem's `verifySiweMessage` (which also handles ERC-1271/6492 smart-contract wallets). Then it starts a normal server session (`security-topics.md` §2). Never accept a bare signature over a fixed string.
-- A wallet address identifies an account; it is not proof of anything else (KYC, ownership of an off-chain identity).
-
-**Server-side signing** (relayers, payouts): only through a KMS/HSM-backed signer with spending limits and its own threat model, never a raw key in settings.
-
-## 9. dApp frontend (wagmi + viem)
-
-`frontend-data-layer.md` applies: wagmi hooks are TanStack Query under the
-hood, so they follow the same layering — called from feature hooks used by
-containers, never from presentational components.
-
-- **Setup:** one `createConfig` in `lib/web3/config.ts` with the supported chains, connectors (`injected`, WalletConnect) and an `http(...)` transport per chain from `lib/env.ts`. `<WagmiProvider>` wraps the app's existing `<QueryClientProvider>`, sharing the one `queryClient`. Register the config type (`declare module 'wagmi' { interface Register { config: typeof wagmiConfig } }`).
-- **RPC URLs in the browser are public.** A `VITE_*` RPC URL with a paid key is visible to everyone: restrict the key by domain at the provider, or proxy RPC through the backend (`security-topics.md` §9).
-- **Typed ABIs, generated:** `@wagmi/cli` with its Foundry plugin generates `lib/web3/generated.ts` from `contracts/out`; addresses come from `deployments/<chainId>.json`. No hand-copied ABI JSON, no `as Abi` casts.
-- **wagmi 3 names:** `useConnection` (not the deprecated `useAccount`), and write hooks return TanStack's `mutate` / `mutateAsync` (`writeContract` is a deprecated alias).
-- **Every write is simulate → write → wait:** `useSimulateContract` first (it surfaces reverts and custom errors before the wallet opens), then `useWriteContract().mutate(simulation.data.request)`, then `useWaitForTransactionReceipt` with the chain's confirmation count. Invalidate the affected reads when the receipt arrives.
-- **Show every state** of a transaction (`frontend-ux.md`): waiting for the wallet, rejected by the user (not an error), submitted with an explorer link, confirming, confirmed, reverted with the decoded custom error in plain words, replaced or dropped.
-- **Wrong network:** detect it and offer `useSwitchChain`; never send a transaction on a chain the app didn't expect.
-- **Amounts** are `bigint` end to end; convert with `parseUnits`/`formatUnits` using the token's `decimals`, never `Number` or floats.
-- **Approvals:** request the **exact amount** (or use an EIP-2612 permit / Permit2 signature), never unlimited by default. Show what is being approved, to which contract.
-- **Signatures** the app asks for are EIP-712 typed data (§3), displayed by the wallet; never `personal_sign` of an opaque hash.
-
-```ts
-// lib/web3/config.ts
-import { createConfig, http } from 'wagmi';
-import { base, baseSepolia } from 'wagmi/chains';
-import { injected, walletConnect } from 'wagmi/connectors';
-import { env } from '@/lib/env';
-
-export const wagmiConfig = createConfig({
-  chains: [base, baseSepolia],
-  connectors: [injected(), walletConnect({ projectId: env.VITE_WALLETCONNECT_PROJECT_ID })],
-  transports: {
-    [base.id]: http(env.VITE_BASE_RPC_URL),
-    [baseSepolia.id]: http(env.VITE_BASE_SEPOLIA_RPC_URL),
-  },
-});
-
-declare module 'wagmi' {
-  interface Register {
-    config: typeof wagmiConfig;
-  }
-}
-```
-
-```ts
-// features/escrow/hooks/useWithdraw.ts — simulate, write, wait; reads refresh on the receipt
-import { useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { useConnection, useReadContract, useSimulateContract, useWaitForTransactionReceipt, useWriteContract } from 'wagmi';
-import { escrowAbi } from '@/lib/web3/generated';
-import { escrowAddress, targetChainId, confirmations } from '@/lib/web3/deployments';
-
-export function useWithdraw() {
-  const queryClient = useQueryClient();
-  const { address } = useConnection();
-
-  const owed = useReadContract({
-    address: escrowAddress,
-    abi: escrowAbi,
-    functionName: 'owed',
-    args: address ? [address] : undefined,
-    chainId: targetChainId,
-    query: { enabled: Boolean(address) },
-  });
-
-  const simulation = useSimulateContract({
-    address: escrowAddress,
-    abi: escrowAbi,
-    functionName: 'withdraw',
-    chainId: targetChainId,
-    account: address,
-    query: { enabled: Boolean(address) && (owed.data ?? 0n) > 0n },
-  });
-
-  const write = useWriteContract();
-  const receipt = useWaitForTransactionReceipt({ hash: write.data, chainId: targetChainId, confirmations });
-
-  useEffect(() => {
-    if (receipt.isSuccess) void queryClient.invalidateQueries({ queryKey: owed.queryKey });
-  }, [receipt.isSuccess, queryClient, owed.queryKey]);
-
-  return {
-    owed: owed.data,
-    canWithdraw: simulation.isSuccess,
-    simulationError: simulation.error,           // decoded custom error, shown in plain words
-    withdraw: () => simulation.data && write.mutate(simulation.data.request),
-    isAwaitingWallet: write.isPending,
-    txHash: write.data,
-    isConfirming: receipt.isLoading,
-    isConfirmed: receipt.isSuccess,
-    error: write.error ?? receipt.error,
-  };
-}
-```
-
-## 10. Logging, privacy and analytics
-
-- **Never log, store or send** private keys, seed phrases, keystore passwords, or SIWE nonces after use. Signatures and transaction hashes are public and fine to log.
-- **Wallet addresses are personal data** once they're linked to a person or account: the chain makes their whole history public. Don't send raw addresses to analytics vendors (`product-analytics.md` §8); use the internal account id.
-- Log chain events in the house style (`backend-logging.md` §1): `chain.event.indexed {chain_id} {tx_hash} {log_index}`, `chain.reorg.detected {chain_id} {block_number}`.
-- **Monitoring after launch:** alerts on privileged-function calls (owner, upgrade, pause), unusual outflows, and oracle staleness, read from the indexer.
-
 ## 11. OWASP Smart Contract Top 10 mapping
 
 OWASP Smart Contract Top 10:2026.
@@ -476,8 +360,6 @@ OWASP Smart Contract Top 10:2026.
 | SC09 Integer Overflow and Underflow | Solidity 0.8 checked maths; `unchecked` only with a proof comment and a fuzz test |
 | SC10 Proxy & Upgradeability Vulnerabilities | §4: immutable by default; UUPS with validated storage layout, `_disableInitializers`, atomic initialize, timelocked upgrades |
 
----
-
 ## Flags
 
 - A floating pragma (`^0.8.x`) on a deployable contract; `solc_version` or `evm_version` not pinned; `via_ir` toggled without a recorded reason or changed after audit
@@ -492,6 +374,3 @@ OWASP Smart Contract Top 10:2026.
 - A revert path or event with no test; fuzzing with `vm.assume` for ranges; no invariant tests on a value-holding contract; no stranger-rejected test for a privileged function
 - Slither findings untriaged; a mainnet deploy with no audit, no threat model, or bytecode that doesn't match the audited commit
 - A private key or seed phrase in `.env`, CI, a script or a command line (Anvil dev keys on chain 31337 excepted); the agent broadcasting to a testnet or mainnet; a multisig check that only looks at `code.length`; ownership not transferred to the multisig in the deploy script; a deployment not recorded in `deployments/`
-- Backend acting on a client-reported transaction, on unfinalized blocks, or on events without `UNIQUE (chain_id, tx_hash, log_index)`; amounts as floats or JS numbers; a raw key in backend settings
-- Frontend: hand-copied ABIs; `useAccount` or `writeContract` (deprecated in wagmi 3); a write without simulation; unlimited approvals by default; no wrong-network handling; transaction states not shown; wagmi hooks in presentational components; a paid RPC key in a `VITE_*` variable without domain restriction
-- Wallet addresses sent to analytics vendors; keys, seeds or passwords in logs

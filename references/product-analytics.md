@@ -150,7 +150,7 @@ feature (`backend-architecture.md` → "Cross-feature shared code").
 | Piece | Backend (FastAPI / Hono / ASP.NET Core) | Go (Gin) | Frontend | Android | Flutter | WPF |
 |---|---|---|---|---|---|---|
 | `ProductAnalytics` + no-op and vendor adapters | `app/core/analytics/` | `core/analytics` | `lib/analytics/`, exposed through a hook | `core/analytics` | `lib/core/analytics/`, exposed as a provider | `Core/Analytics/`, registered in the Generic Host |
-| `BusinessEventRecorder` | `app/core/events/` | `core/events`; each consuming `service.go` declares the small interface it needs | — | — | — | `Core/Data/` — only in an app that writes to a shared database directly (`desktop-wpf.md` §5) |
+| `BusinessEventRecorder` | `app/core/events/` | `core/events`; each consuming `service.go` declares the small interface it needs | — | — | — | `Core/Data/` — only in an app that writes to a shared database directly (`desktop-wpf-security-release.md` §5) |
 | Recording a business event | In the feature's `service.*`, in the same unit of work (`app/core/unit-of-work.*`, EF `SaveChanges`, the SQLAlchemy session) | In the `core/db.WithTx` callback, with the same `*sqlc.Queries` | — | — | — | Direct-DB apps: in the repository, in the same `SaveChanges` as the write |
 | Outbox relay | The project's job runner: a timer trigger on Azure Functions (`backend-function-apps.md`), a `BackgroundService` in ASP.NET Core, a worker process for FastAPI or Hono | A worker goroutine started in `main.go` with the app's context | — | — | — | Never in the desktop app: a server-side job reads the outbox |
 | Tracking plan | `docs/tracking-plan.md` at the repo root (a monorepo has one plan) | same | same | same | same | same |
@@ -159,7 +159,7 @@ feature (`backend-architecture.md` → "Cross-feature shared code").
 - **Android** calls `core/analytics` from ViewModels, never from composables. Business outcomes come from the API, not the app.
 - **Flutter** calls the analytics provider from controllers, never from widgets. Business outcomes come from the API, not the app.
 - **WPF** calls `Core/Analytics` from ViewModels, never from Views or code-behind. An app that talks to an API gets business outcomes from the API, like mobile; an app that writes to a shared database directly records them itself, in the write's own `SaveChanges`.
-- **Smart contracts** emit events, not analytics. The backend indexer turns finalized contract events into business events through the outbox (`contracts-solidity.md` §8); the dApp's frontend events follow the frontend rules, and **never carry wallet addresses** to an analytics vendor (`contracts-solidity.md` §10).
+- **Smart contracts** emit events, not analytics. The backend indexer turns finalized contract events into business events through the outbox (`contracts-dapp.md` §8); the dApp's frontend events follow the frontend rules, and **never carry wallet addresses** to an analytics vendor (`contracts-dapp.md` §10).
 - **Firmware** emits no analytics. Device health belongs to device management (`firmware-esp-idf.md` §11, I8).
 - **The business-event tables** are in house database style in `analytics-business-events.md` §4.
 
@@ -220,8 +220,8 @@ The house uses "event" for three different things. Keep them apart:
 ## 8. Privacy, keys and security
 
 - **Never collect** passwords, auth tokens, payment credentials, or sensitive personal or financial data the business question doesn't need.
-- **Pseudonymous IDs:** `identify` with the pseudonymous public user ID (`backend-database.md` §2), never an email or an internal sequence. Call `reset` on logout, alongside the session clean-up in `security-topics.md` §2. Keep sensitive values out of event names, properties, URLs, exception messages and logs.
-- **Keys and hosts** come from the single settings loader (`tooling-and-config.md`, `security-topics.md` §8), with only their names in `.env.example`. A frontend key in `VITE_*` is acceptable only if the vendor documents it as a public, ingest-only key. Admin and personal API keys stay server-side (`security-topics.md` §9).
+- **Pseudonymous IDs:** `identify` with the pseudonymous public user ID (`backend-database.md` §2), never an email or an internal sequence. Call `reset` on logout, alongside the session clean-up in `security-passwords-sessions.md` §2. Keep sensitive values out of event names, properties, URLs, exception messages and logs.
+- **Keys and hosts** come from the single settings loader (`tooling-and-config.md`, `security-errors-logging.md` §8), with only their names in `.env.example`. A frontend key in `VITE_*` is acceptable only if the vendor documents it as a public, ingest-only key. Admin and personal API keys stay server-side (`security-react.md` §9).
 - **Non-production environments** get the no-op adapter or a separate project key, selected by the environment setting. Non-production traffic never reaches production analytics.
 - **Third parties get an allow-listed subset** of properties per event type, never whole business-event payloads. Treat the vendor as a third party in the threat model when analytics is first added (`security-threat-model-and-tests.md` §1).
 - **Session replay** needs masking rules and consent before it's switched on. It's never a default. Respect consent and opt-out for the jurisdiction.

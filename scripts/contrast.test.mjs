@@ -94,8 +94,8 @@ test('a colour token that no pair covers is named', () => {
   assert.ok(notes.some((n) => /not checked/.test(n) && n.includes('--success') && !n.includes('--radius')), notes.join());
 });
 
-test('the token sample in frontend-ui-interaction.md passes', () => {
-  const doc = readFileSync(new URL('../references/frontend-ui-interaction.md', import.meta.url), 'utf8');
+test('the token sample in frontend-styling.md passes', () => {
+  const doc = readFileSync(new URL('../references/frontend-styling.md', import.meta.url), 'utf8');
   const { rows, failures } = checkCss(doc.match(/```css\r?\n\/\* globals\.css \*\/([\s\S]*?)```/)[1]);
   assert.deepEqual(failures, []);
   assert.equal(rows.length, 4);   // brand and success, light and dark

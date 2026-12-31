@@ -8,13 +8,16 @@
  *   reference-file names (`backend-database.md`) exist.
  * - Section references: `file.md` §N, §N–M, §N.M, lists (§3–9, §11) and "§N in `file.md`" point
  *   at a real `## N.` / `### N.M` heading. A bare §N continues a list after a file, or else means
- *   the containing file (the four frontend files share one sequence, §1–29).
- * - The "Section numbers" map in SKILL.md matches the headings, and lists every numbered file.
- * - Every top-level reference file and template is named in SKILL.md or in a file SKILL.md names.
+ *   the containing file.
+ * - OWASP references: `file.md` A03 points at a file with an "A03 …" heading.
+ * - Every top-level reference file is named in SKILL.md itself, because Claude may read only part of
+ *   a file it finds through another file. A template may be named in either.
  * - `page.md › Heading` citations name a real HIG page and heading.
  * - Relative Markdown links and #anchors resolve (GitHub's heading slugs).
  * - "API item N" is within the numbered API design conventions in backend-architecture.md.
- * - SKILL.md stays under 500 lines (warning above 450).
+ * - Size: SKILL.md stays under 500 lines (warning above 450). Its body, which is what Claude Code loads,
+ *   stays under 13,000 characters, so all of it fits in the 5,000 tokens kept after compaction (these
+ *   files run at about 2.7 characters per token). A reference file stays under 28,000.
  *
  * Read-only, no network, no dependencies. Exit 0 when clean, 1 on any failure.
  */
@@ -23,10 +26,11 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const FRONTEND_GROUP = ['frontend-data-layer.md', 'frontend-ui-interaction.md', 'frontend-app-shell-and-quality.md', 'frontend-ux.md'];
-const OWN_FILE_PREFIXES = /^(backend|frontend|mobile|desktop|contracts|firmware|security|analytics|product|debugging|tooling|git-and|apple-hig)/;
+const OWN_FILE_PREFIXES = /^(backend|frontend|mobile|desktop|contracts|firmware|security|reviewing|testing|analytics|product|debugging|tooling|git-and|apple-hig)/;
 const SKILL_LINES_WARN = 450;
 const SKILL_LINES_MAX = 500;
+const SKILL_BODY_CHARS_MAX = 13_000;
+const REFERENCE_CHARS_MAX = 28_000;
 
 // ---------------------------------------------------------------------------
 // Markdown helpers
@@ -95,7 +99,7 @@ function walk(dir, filter) {
 export function checkSkill(root) {
   const failures = [];
   const warnings = [];
-  const stats = { sectionRefs: 0, links: 0, paths: 0, citations: 0 };
+  const stats = { sectionRefs: 0, owaspRefs: 0, links: 0, paths: 0, citations: 0 };
   const rel = (f) => path.relative(root, f).split(path.sep).join('/');
   const fail = (file, line, msg) => failures.push(`${rel(file)}:${line}: ${msg}`);
 
@@ -131,21 +135,7 @@ export function checkSkill(root) {
   };
 
   const numbersOf = (file) => sectionNumbersOf(textOf(file) ?? '');
-  const frontendNumbers = () => {
-    const all = new Map();
-    for (const n of FRONTEND_GROUP) for (const num of numbersOf(path.join(refDir, n))) all.set(num, n);
-    return all;
-  };
-
   // --- Section references ---------------------------------------------------
-  const sectionTableRange = (file, lines) => {
-    if (path.basename(file) !== 'SKILL.md' || path.dirname(file) !== root) return [0, -1];
-    const start = lines.findIndex((l) => /^### Section numbers/.test(l));
-    if (start < 0) return [0, -1];
-    const end = lines.findIndex((l, i) => i > start && /^---\s*$/.test(l));
-    return [start, end < 0 ? lines.length : end];
-  };
-
   // Words that only appear before a bare § as a shortened file name ("topics §5").
   const stemParts = new Set(topRefs.flatMap((n) => n.replace(/\.md$/, '').split('-')).filter((w) => w.length > 2));
   const FILE_RE = /(?:references\/)?([a-z0-9][a-z0-9-]*\.md)/g;
@@ -153,12 +143,10 @@ export function checkSkill(root) {
 
   for (const file of ownFiles) {
     const lines = stripFences(read(file));
-    const [tStart, tEnd] = sectionTableRange(file, lines);
     const containing = path.basename(file);
     const isSkillDoc = file === path.join(root, 'SKILL.md') || file === path.join(root, 'README.md') || rel(file).startsWith('evals/') || rel(file).startsWith('docs/') || rel(file).startsWith('global/');
 
     lines.forEach((line, i) => {
-      if (i >= tStart && i <= tEnd) return;
       const files = [...line.matchAll(FILE_RE)].map((m) => ({ kind: 'file', name: m[1], start: m.index, end: m.index + m[0].length }));
       const secs = [...line.matchAll(SECTION_RE)].map((m) => ({ kind: 'sec', from: m[1], to: m[2], start: m.index, end: m.index + m[0].length }));
       const items = [...files, ...secs].sort((a, b) => a.start - b.start);
@@ -181,10 +169,7 @@ export function checkSkill(root) {
           if (!existsSync(tf)) return fail(file, i + 1, `§${item.from} points at ${target}, which doesn't exist`);
           const have = numbersOf(tf);
           for (const n of nums) {
-            if (!have.has(n)) {
-              const owner = FRONTEND_GROUP.includes(target) ? frontendNumbers().get(n) : null;
-              fail(file, i + 1, `${target} has no section ${n}${owner ? ` (§${n} is in ${owner})` : ''}`);
-            }
+            if (!have.has(n)) fail(file, i + 1, `${target} has no section ${n}`);
           }
           return;
         }
@@ -193,9 +178,23 @@ export function checkSkill(root) {
           return fail(file, i + 1, `"${word} §${item.from}" is shorthand; name the file (\`…${word}….md\` §${item.from})`);
         }
         if (isSkillDoc) return fail(file, i + 1, `bare §${item.from} with no file named before it`);
-        const have = FRONTEND_GROUP.includes(containing) ? new Set(frontendNumbers().keys()) : numbersOf(file);
-        for (const n of nums) if (!have.has(n)) fail(file, i + 1, `no section ${n} in ${FRONTEND_GROUP.includes(containing) ? 'the frontend files' : containing}`);
+        const have = numbersOf(file);
+        for (const n of nums) if (!have.has(n)) fail(file, i + 1, `no section ${n} in ${containing}`);
       });
+    });
+  }
+
+  // --- OWASP references: `file.md` A03, `file.md` A04 and A07 --------------------
+  const OWASP_RE = /`(?:references\/)?([a-z0-9][a-z0-9-]*\.md)`\s((?:A\d\d(?:\s?(?:\/|,|and)\s?)?)+)/g;
+  for (const file of ownFiles) {
+    stripFences(read(file)).forEach((line, i) => {
+      for (const m of line.matchAll(OWASP_RE)) {
+        const heads = headingsOf(textOf(resolveRefFile(m[1])) ?? '').map((h) => h.text);
+        for (const id of m[2].match(/A\d\d/g)) {
+          stats.owaspRefs += 1;
+          if (!heads.some((h) => h.startsWith(`${id} `))) fail(file, i + 1, `${m[1]} has no ${id} section`);
+        }
+      }
     });
   }
 
@@ -261,7 +260,7 @@ export function checkSkill(root) {
     });
   }
 
-  // --- SKILL.md: size, section map, orphans ---------------------------------------
+  // --- Size, orphans --------------------------------------------------------------
   const skillPath = path.join(root, 'SKILL.md');
   const skill = textOf(skillPath) ?? '';
   const skillLines = skill.split(/\r?\n/);
@@ -270,29 +269,20 @@ export function checkSkill(root) {
   else if (lineCount > SKILL_LINES_WARN) warnings.push(`SKILL.md has ${lineCount} lines; keep it under ${SKILL_LINES_WARN}`);
   stats.skillLines = lineCount;
 
-  const [mStart, mEnd] = sectionTableRange(skillPath, skillLines);
-  const mapText = mStart <= mEnd ? skillLines.slice(mStart, mEnd + 1).join('\n') : '';
-  if (existsSync(skillPath) && mapText) {
-    for (const name of FRONTEND_GROUP) {
-      const m = mapText.match(new RegExp('`' + name.replace(/\./g, '\\.') + '`\\s*\\|\\s*§(\\d+)[–-](\\d+)'));
-      const nums = [...numbersOf(path.join(refDir, name))].filter((n) => !n.includes('.')).map(Number);
-      if (!m) {
-        fail(skillPath, mStart + 1, `section map has no range for ${name}`);
-        continue;
-      }
-      const lo = Math.min(...nums);
-      const hi = Math.max(...nums);
-      if (Number(m[1]) !== lo || Number(m[2]) !== hi) fail(skillPath, mStart + 1, `section map says ${name} is §${m[1]}–${m[2]}; its headings are §${lo}–${hi}`);
-    }
-    for (const name of topRefs) {
-      if (numbersOf(path.join(refDir, name)).size === 0) continue;
-      if (!mapText.includes('`' + name + '`')) fail(skillPath, mStart + 1, `${name} has numbered sections but isn't in the section map`);
-    }
+  // Line endings differ between checkouts, so count characters without the \r.
+  const chars = (text) => text.replace(/\r/g, '').length;
+  const body = chars(skill.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, ''));
+  if (body > SKILL_BODY_CHARS_MAX) fail(skillPath, 1, `SKILL.md has ${body} characters after the frontmatter; the cap is ${SKILL_BODY_CHARS_MAX}. Move detail to a reference file`);
+  stats.skillChars = body;
+  for (const name of topRefs) {
+    const n = chars(textOf(path.join(refDir, name)));
+    if (n > REFERENCE_CHARS_MAX) fail(path.join(refDir, name), 1, `${n} characters; the cap is ${REFERENCE_CHARS_MAX}. Split it by when each part is needed`);
   }
 
   const named = (text, name) => text.includes(name);
   const firstLevel = topRefs.filter((n) => named(skill, n));
-  for (const name of [...topRefs, ...templates.map((t) => path.basename(t))]) {
+  for (const name of topRefs) if (!named(skill, name)) failures.push(`${name}: not named in SKILL.md`);
+  for (const name of templates.map((t) => path.basename(t))) {
     if (named(skill, name)) continue;
     const viaRef = firstLevel.some((n) => named(textOf(path.join(refDir, n)), name));
     if (!viaRef) failures.push(`${name}: not named in SKILL.md or in a reference file SKILL.md names`);
@@ -335,8 +325,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   for (const w of warnings) console.warn(`warning: ${w}`);
   for (const f of failures) console.error(f);
   console.log(
-    `checked ${stats.sectionRefs} section references, ${stats.paths} paths, ${stats.links} links, ${stats.citations} HIG citations; ` +
-      `SKILL.md ${stats.skillLines} lines; ${failures.length} failure(s)`,
+    `checked ${stats.sectionRefs} section references, ${stats.owaspRefs} OWASP references, ${stats.paths} paths, ${stats.links} links, ${stats.citations} HIG citations; ` +
+      `SKILL.md ${stats.skillLines} lines, ${stats.skillChars} characters; ${failures.length} failure(s)`,
   );
   process.exit(failures.length ? 1 : 0);
 }

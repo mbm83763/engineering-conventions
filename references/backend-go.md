@@ -105,7 +105,7 @@ package logging
 
 type ctxKey struct{}
 
-var neverLog = map[string]bool{ // security-topics.md §7 never-log list
+var neverLog = map[string]bool{ // security-errors-logging.md §7 never-log list
     "password": true, "otp": true, "token": true, "access_token": true, "refresh_token": true,
     "secret": true, "authorization": true, "cookie": true, "private_key": true,
 }
@@ -247,7 +247,7 @@ client := &http.Client{Timeout: 10 * time.Second,
 // Gin — release mode and no debug routes outside local
 if cfg.Env != "local" { gin.SetMode(gin.ReleaseMode) }
 r := gin.New()                                        // not gin.Default(): its Logger/Recovery aren't the house ones
-r.Use(middleware.SecurityHeaders(securityHeaders))    // first; values in security-topics.md §4
+r.Use(middleware.SecurityHeaders(securityHeaders))    // first; values in security-headers-rate-limits.md §4
 if cfg.Env == "local" {
     pprof.Register(r)                                 // gin-contrib/pprof, local only
     r.GET("/docs/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))

@@ -3,7 +3,7 @@
 House conventions for firmware written in C on ESP-IDF (v5.x), for the
 ESP32 family (C3, S3, C6 and the classic ESP32): project layout, FreeRTOS,
 error handling, logging, NimBLE, key storage and device hardening, and
-testing. Tooling and the `check` command are in `tooling-and-config.md` §10.
+testing. Tooling and the `check` command are in `tooling-apps.md` §10.
 
 The device is a security boundary you ship to someone else's desk: assume
 anyone can hold it, read its flash, sniff its radio, and talk to its BLE
@@ -18,6 +18,7 @@ Restrictions (`~/.claude/CLAUDE.md`): propose the exact command, and let the
 user run it.
 
 ## Table of contents
+- [Checks before done](#checks-before-done)
 1. [Project layout](#1-project-layout)
 2. [Tasks and concurrency](#2-tasks-and-concurrency)
 3. [Error handling](#3-error-handling)
@@ -32,6 +33,10 @@ user run it.
 - [Flags](#flags)
 
 ---
+
+## Checks before done
+
+The minimum before calling a change done (`SKILL.md` → Verification Before Done): `idf.py build` (warnings read, `-Werror` on project components), host-target Unity tests (`idf.py --preview set-target linux` build of the test app); on-device behaviour (BLE, radio, power, flashing) needs a human — report it as unverified with the exact steps.
 
 ## 1. Project layout
 
@@ -81,7 +86,7 @@ firmware/                      # (or the device's name in a monorepo, e.g. beaco
 - `ESP_LOGE/W/I/D/V(TAG, ...)` with one `static const char *TAG = "<component>";` per component. Messages are event-style and terse: `ESP_LOGI(TAG, "gatt.challenge.signed len=%u", (unsigned)len)`.
 - **Default level INFO in development, WARN in production builds** (`CONFIG_LOG_DEFAULT_LEVEL` in `sdkconfig.defaults` per build profile); `CONFIG_LOG_MAXIMUM_LEVEL` caps what's compiled in, so DEBUG strings don't ship.
 - **Never log** private keys or seeds, nonces/challenges, signatures, provisioning secrets, or full payloads. Log lengths, result codes, and a short non-secret ID.
-- Use correct format specifiers (`%" PRIu32 "`, `%u` with a cast) — `-Wformat` is part of `-Werror` (`tooling-and-config.md` §10).
+- Use correct format specifiers (`%" PRIu32 "`, `%u` with a cast) — `-Wformat` is part of `-Werror` (`tooling-apps.md` §10).
 - No `printf` outside a deliberate console/CLI component.
 
 ## 5. Bluetooth LE (NimBLE)
@@ -158,7 +163,7 @@ For production devices (development boards stay open until the design is final):
 - **OTA, if the device has it:** over HTTPS with certificate verification (`esp_crt_bundle`), images signed (Secure Boot verifies them), `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE` with the new app marking itself valid only after a self-test, and the anti-rollback security version bumped for security fixes. A device without OTA documents how it's updated (re-provisioning by hand) and what that means for a security fix.
 - **Post-quantum status of the boot chain and update path:**
   - The mask ROM verifies only classical Secure Boot v2 signatures (RSA-3072 / ECDSA), so a device's root of trust is classical for its whole life. Espressif's `esp-pqc` component (ESP-IDF ≥ 6.0) adds a hybrid check, ML-DSA-65 plus the classical signature, in a modified second-stage bootloader on ESP32-C3/C5/C6. It also adds hybrid `X25519MLKEM768` TLS through an mbedTLS override. As of late 2026 it is **evaluation-grade: don't ship it in production**. Mainline mbedTLS / TF-PSA-Crypto is adding ML-DSA first and ML-KEM later.
-  - Until a production-ready path exists, record the device's **expected field life** and its classical boot and identity keys as an accepted risk in the threat model and the crypto inventory (`security-topics.md` §11). A device that outlives 2030 needs a planned way to adopt a post-quantum-verifying update. A device without OTA can never adopt it, so weigh that when deciding whether to add OTA.
+  - Until a production-ready path exists, record the device's **expected field life** and its classical boot and identity keys as an accepted risk in the threat model and the crypto inventory (`security-post-quantum.md` §11). A device that outlives 2030 needs a planned way to adopt a post-quantum-verifying update. A device without OTA can never adopt it, so weigh that when deciding whether to add OTA.
   - OTA TLS stays classical for now. That's acceptable because the **image signature**, not the channel, authenticates the update, and firmware images are rarely confidential. If an image is confidential, say so in the threat model.
 - **Each production step is a documented, scripted procedure** (`tools/provision/README`), run by a human, recording which eFuses were burned on which device.
 
@@ -180,7 +185,7 @@ For production devices (development boards stay open until the design is final):
   - **A signature proves the device answered, not that it was nearby.** In a relay attack, a second phone next to the device passes the challenge on and returns a genuine signature. Signing can't stop that, and BLE round-trip times vary too much to measure distance. So for proof of presence: keep the nonce's life to seconds, bind it to the user and session, add a second signal where it matters (location, the site's Wi-Fi, a person on site), and write the relay risk that remains in the threat model.
   - The device's private key never leaves it; the server stores only the public key and verifies.
   - Byte layouts (endianness, lengths, encodings) are specified once in the protocol doc with **shared test vectors** that the firmware, the app and the server all assert in their tests.
-  - **The protocol is algorithm-agile.** Every signed message starts with a **protocol version byte** that fixes the algorithm and layout, and the server stores the device key's **algorithm next to its public key**. The server accepts only the versions in its config allow-list. Once a device is registered on a newer version, the server rejects the older one *for that device* (no downgrade). Moving to a post-quantum signature is then a new version run side by side, not a breaking change (`security-topics.md` §11).
+  - **The protocol is algorithm-agile.** Every signed message starts with a **protocol version byte** that fixes the algorithm and layout, and the server stores the device key's **algorithm next to its public key**. The server accepts only the versions in its config allow-list. Once a device is registered on a newer version, the server rejects the older one *for that device* (no downgrade). Moving to a post-quantum signature is then a new version run side by side, not a breaking change (`security-post-quantum.md` §11).
 - **Post-quantum signatures on the device:** Ed25519 stays the default until a production-ready ML-DSA ships in ESP-IDF (mainline mbedTLS / TF-PSA-Crypto). Challenge-response is verified in real time, so forgery only becomes possible once a CRQC exists; the version byte is what makes switching later cheap. When adopting ML-DSA-44, plan for its size: a 2,420-byte signature and a 1,312-byte public key, against 64 / 32 bytes for Ed25519. That is far beyond the default ATT MTU, so it needs a negotiated MTU (up to 517), GATT long reads or fragmented notifications with reassembly limits on the phone, and measured stack/heap for the signer.
 - **Constant-time comparisons** (`sodium_memcmp`) for any secret-dependent comparison on the device.
 
@@ -230,7 +235,7 @@ done:
 | I2 Insecure Network Services | §5 — minimal GATT surface, validated writes, rate limits, no debug characteristics |
 | I3 Insecure Ecosystem Interfaces | §9 — server-issued nonces, server-side verification; the API side per `security-web-api.md` |
 | I4 Lack of Secure Update Mechanism | §7 — signed OTA with rollback, or a documented manual update path |
-| I5 Use of Insecure or Outdated Components | Pinned IDF and components, `dependencies.lock`, Espressif advisories (`security-web-api.md` A03) |
+| I5 Use of Insecure or Outdated Components | Pinned IDF and components, `dependencies.lock`, Espressif advisories (`security-supply-chain.md` A03) |
 | I6 Insufficient Privacy Protection | §4, §5 — no personal data advertised or logged |
 | I7 Insecure Data Transfer and Storage | §6, §7 — encrypted NVS, flash encryption; signatures over the radio, no secrets in the clear |
 | I8 Lack of Device Management | Device health (battery, firmware version, last seen, reset count) reported and visible to admins; devices can be retired server-side |

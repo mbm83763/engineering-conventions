@@ -16,7 +16,7 @@
  *   border on background                              shown, not enforced (decorative divider)
  *   --pair fg:bg[:min]                                 4.5:1 unless min is given
  *
- * Also fails when a colour token on :root has no .dark override (frontend-ui-interaction.md §7), and
+ * Also fails when a colour token on :root has no .dark override (frontend-styling.md §7), and
  * when there is no pair to check at all. A colour token that is in no pair is named in a note.
  * Read-only, no network, no dependencies. Exit 0 when every pair passes, 1 otherwise.
  */
