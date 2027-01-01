@@ -126,7 +126,7 @@ const stacks = {
   },
 
   go() {
-    const doc = 'backend-go.md';
+    const doc = 'backend-go-setup.md';
     const imports = (...names) => `import (\n${names.map((n) => `\t"${n}"\n`).join('')})\n\n`;
     write('internal/core/logging/logging.go', block(doc, 'func New(cfg config.Config').replace('type ctxKey', `${imports('context', 'io', 'log/slog', 'strings', 'time', 'demo/internal/core/config')}type ctxKey`));
     write('internal/core/http/middleware/request_context.go', `package middleware\n\n${imports('log/slog', 'regexp', 'time', 'github.com/gin-gonic/gin', 'github.com/google/uuid', 'demo/internal/core/logging')}${block(doc, 'func RequestContext(')}`);
