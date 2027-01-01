@@ -76,7 +76,7 @@ Startup and the request-context middleware, which writes `http.request.completed
 
 The logging setup and the request-context middleware are under "Logging" in
 `backend-fastapi-logging.md` (also Azure Functions and Application Insights), `backend-hono.md`,
-`backend-aspnet.md` and `backend-go-setup.md`. Usage examples are in the stack's file. All four write the same events and fields.
+`backend-aspnet-setup.md` and `backend-go-setup.md`. Usage examples are in the stack's file. All four write the same events and fields.
 
 ## 6. Testing
 

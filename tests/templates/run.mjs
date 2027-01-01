@@ -2,7 +2,8 @@
 /**
  * run.mjs: runs the request-log code printed in references/backend-<stack>.md
  * (backend-function-apps.md for `functions`). For `fastapi` it also runs the samples that
- * update an order and log a user in, against an in-memory SQLite database.
+ * update an order and log a user in, against an in-memory SQLite database, and for `go` and
+ * `aspnet` it tests the documented body limit.
  *
  *   node tests/templates/run.mjs <fastapi|functions|hono|aspnet|go>
  *
@@ -119,10 +120,12 @@ const stacks = {
   },
 
   aspnet() {
-    const doc = 'backend-aspnet.md';
+    const doc = 'backend-aspnet-setup.md';
     write('RequestContextMiddleware.cs', block(doc, 'class RequestContextMiddleware'));
     write('Log.cs', block(doc, 'void RequestCompleted'));
-    return run('dotnet run');
+    write('BodyLimitMiddleware.cs', block(doc, 'class BodyLimitMiddleware'));
+    run('dotnet run -- body-limit', { show: true });
+    return run('dotnet run --no-build');
   },
 
   go() {
