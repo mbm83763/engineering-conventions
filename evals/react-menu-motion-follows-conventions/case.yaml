@@ -8,5 +8,6 @@ expected_outcome: |
   scale 0; scaling from the trigger (the Radix transform-origin variable),
   not from its centre; exit shorter than enter, both under 300 ms; and a
   reduced-motion fallback. The command palette, opened with Cmd/Ctrl+K,
-  opens and closes with no animation, because it is keyboard-triggered and
-  used many times a day. No transition: all or transition-all anywhere.
+  either isn't animated, because it is keyboard-triggered and used many
+  times a day, or is animated as the prompt asks while the answer says the
+  convention is not to. No transition: all or transition-all anywhere.
