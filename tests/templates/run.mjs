@@ -2,8 +2,8 @@
 /**
  * run.mjs: runs the request-log code printed in references/backend-<stack>.md
  * (backend-function-apps.md for `functions`). For `fastapi` it also runs the samples that
- * update an order and log a user in, against an in-memory SQLite database, and for `go` and
- * `aspnet` it tests the documented body limit.
+ * update an order and log a user in, against an in-memory SQLite database, and for `go`, `hono`
+ * and `aspnet` it tests the documented body limit.
  *
  *   node tests/templates/run.mjs <fastapi|functions|hono|aspnet|go>
  *
@@ -113,9 +113,11 @@ const stacks = {
     const doc = 'backend-hono-setup.md';
     write('app/core/logging.ts', block(doc, 'AsyncLocalStorage'));
     write('app/core/http/middleware/request-context.middleware.ts', between(block(doc, 'export const requestContext'), '// app/core/http', '// app/gateway.ts'));
-    run('npm install --ignore-scripts --no-audit --no-fund hono@latest pino@latest drizzle-orm@latest tsx@latest typescript@latest @types/node@latest');
+    write('app/core/errors.ts', `import { AppError } from './app-error';\n\n${block(doc, 'class PayloadTooLarge')}`);
+    write('app/core/http/middleware/body-limits.middleware.ts', block(doc, 'export const bodyLimits'));
+    run('npm install --ignore-scripts --no-audit --no-fund hono@latest @hono/node-server@latest pino@latest drizzle-orm@latest tsx@latest typescript@latest @types/node@latest');
     run('npx tsc --noEmit');
-    run('npx tsx --test logging.test.ts', { show: true });
+    run('npx tsx --test logging.test.ts body-limits.test.ts', { show: true });
     return run('npx tsx app-under-test.ts');
   },
 

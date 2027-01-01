@@ -162,3 +162,5 @@ From `backend-hono.md` and `backend-hono-setup.md`.
 
 - Drizzle: `numeric` turned into a JS `number`; `text({ enum })` with no CHECK.
 - Hono `route` read from `c.req.routePath` (removed in Hono 5, so the field silently disappears)
+- `bodyLimit` with no `onError`, or an `app.onError` that turns an `HTTPException` into a `500`
+- A route's own larger `bodyLimit` under a smaller one on `*` or `/api/*`: the outer one refuses the upload first
