@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * run.mjs: runs the request-log code printed in references/backend-<stack>.md
- * (backend-function-apps.md for `functions`).
+ * (backend-function-apps.md for `functions`). For `fastapi` it also runs the samples that
+ * update an order and log a user in, against an in-memory SQLite database.
  *
  *   node tests/templates/run.mjs <fastapi|functions|hono|aspnet|go>
  *
@@ -31,6 +32,9 @@ function block(file, marker) {
   assert.equal(found.length, 1, `${file}: ${found.length} code blocks contain ${JSON.stringify(marker)}`);
   return found[0];
 }
+
+/** Python functions as the methods of a class. */
+const methods = (...parts) => parts.join('\n').replace(/^(?=.)/gm, '    ');
 
 /** The part of `text` from `start` up to `end`; both must be there. */
 function between(text, start, end) {
@@ -77,8 +81,21 @@ const stacks = {
     write('app/core/http/middleware/body_limit.py', between(block(doc, 'class BodyLimitMiddleware'), '# app/core/http/middleware/body_limit.py'));
     const scrub = between(block(logging, 'def test_password_is_scrubbed'), '@pytest.fixture\ndef restore_root_logger', '# Application Insights export');
     write('test_documented.py', `import logging\nimport pytest\nfrom app.core.logging import configure_logging\n\n${scrub}`);
+    const reads = block(doc, 'async def get_owned');
+    const writes = block(doc, 'class OrderUpdate');
+    const passwords = block('security-passwords-sessions.md', 'def verify_login');
+    write('documented_writes.py', [
+      'from writes_setup import *',
+      between(writes, 'class OrderUpdate', '# unsafe'),
+      between(writes, 'class OrderPatch', '# service.py'),
+      `class OrderRepository(Repository):\n${methods(between(reads, 'async def get_owned', '# manager.py'), between(writes, 'async def update_owned'))}`,
+      `class OrderService(OrderServiceBase):\n${methods(between(writes, 'async def update(', '# repository.py'))}`,
+      between(passwords, 'import asyncio', '# service.py'),
+      `class UserRepository(UserRepositoryBase):\n${methods(between(passwords, 'async def replace_password_hash'))}`,
+      `class LoginService(LoginServiceBase):\n${methods(between(passwords, 'async def login', '# repository.py'))}`,
+    ].join('\n\n'));
     // --isolated: otherwise uv settles for whatever FastAPI the system Python already has
-    const uv = 'uv run --isolated --no-project --upgrade --with fastapi --with python-multipart --with sqlalchemy --with httpx --with python-json-logger --with pytest python';
+    const uv = 'uv run --isolated --no-project --upgrade --with fastapi --with python-multipart --with "sqlalchemy[asyncio]" --with aiosqlite --with argon2-cffi --with httpx --with python-json-logger --with pytest python';
     run(`${uv} -m pytest -q -p no:cacheprovider`, { show: true });
     return run(`${uv} app_under_test.py`);
   },

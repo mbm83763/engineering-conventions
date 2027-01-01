@@ -22,6 +22,8 @@ token. The rules for checking a login or a JWT are in `security-auth-crypto.md` 
 
 ```python
 # argon2-cffi — PasswordHasher defaults to argon2id (RFC 9106 low-memory profile)
+import asyncio
+
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
@@ -35,9 +37,20 @@ def verify_login(user: User | None, password: str) -> User:
         raise InvalidCredentials()
     if user is None:
         raise InvalidCredentials()
-    if ph.check_needs_rehash(user.password_hash):
-        user.password_hash = ph.hash(password)
     return user
+
+# service.py — Argon2 is slow on purpose, so it runs in a thread and not on the event loop
+async def login(self, email: str, password: str) -> User:
+    user = await asyncio.to_thread(verify_login, await self.users.get_by_email(email), password)
+    if ph.check_needs_rehash(user.password_hash):
+        new = await asyncio.to_thread(ph.hash, password)
+        await self.users.replace_password_hash(user.id, old=user.password_hash, new=new)
+    return user
+
+# repository.py — an UPDATE, because `user` is detached and assigning to it saves nothing (backend-architecture.md).
+# It matches the old hash too, so it can't undo a password change that happened in between.
+async def replace_password_hash(self, user_id: UUID, old: str, new: str) -> None:
+    await self.session.execute(update(User).where(User.id == user_id, User.password_hash == old).values(password_hash=new))
 ```
 ```ts
 // @node-rs/argon2 — argon2id by default
@@ -65,6 +78,7 @@ match, storedParams, err := argon2id.CheckHash(candidate, user.PasswordHash) // 
 - Composition rules or forced rotation instead of length + breached-list checks
 - bcrypt with no input length cap
 - Unknown-user path that returns faster than wrong-password
+- A rehash assigned to the loaded user instead of saved, or saved without checking that the old hash is still there
 
 ## 2. Sessions & Tokens
 
