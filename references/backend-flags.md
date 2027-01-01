@@ -2,7 +2,7 @@
 
 What to look for when reviewing backend code, with `reviewing.md`. Writing code doesn't need this file:
 each flag is the mistake side of a rule, nearly always in the file its heading names. Cite that file and section, or the
-OWASP ID, as the source of a finding. Hono, Azure Functions and the FastAPI logging
+OWASP ID, as the source of a finding. Azure Functions and the FastAPI logging
 setup keep their own Flags at the end of their file.
 
 ## Table of contents
@@ -12,6 +12,7 @@ setup keep their own Flags at the end of their file.
 4. [Web and API security](#4-web-and-api-security)
 5. [Go](#5-go)
 6. [ASP.NET Core](#6-aspnet-core)
+7. [Hono](#7-hono)
 
 ---
 
@@ -154,3 +155,12 @@ From `backend-aspnet.md` and `backend-aspnet-setup.md`.
 - ASP.NET Core `X-Request-ID` set directly on the response instead of in `Response.OnStarting` (missing from every 500)
 - `[DisableRequestSizeLimit]` on a route instead of `[RequestSizeLimit]` with a number
 - `BodyLimitMiddleware` before `UseRouting`: a route's own larger limit isn't applied yet
+
+## 7. Hono
+
+From `backend-hono.md` and `backend-hono-setup.md`.
+
+- Drizzle: `numeric` turned into a JS `number`; `text({ enum })` with no CHECK.
+- Hono `route` read from `c.req.routePath` (removed in Hono 5, so the field silently disappears)
+- `bodyLimit` with no `onError`, or an `app.onError` that turns an `HTTPException` into a `500`
+- A route's own larger `bodyLimit` under a smaller one on `*` or `/api/*`: the outer one refuses the upload first
