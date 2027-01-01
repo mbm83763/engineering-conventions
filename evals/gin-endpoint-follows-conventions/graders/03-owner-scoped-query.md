@@ -1,7 +1,9 @@
 ---
 type: llm
-focus: trace
+focus:
+  source: file
+  path: answer.md
 weight: 1
 ---
 
-The repository query filters on both the invoice id and the caller's customer id in the SQL WHERE clause
+In the code in answer.md, the repository query filters on both the invoice id and the caller's customer id in the SQL WHERE clause
