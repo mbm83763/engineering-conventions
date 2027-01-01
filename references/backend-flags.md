@@ -2,7 +2,7 @@
 
 What to look for when reviewing backend code, with `reviewing.md`. Writing code doesn't need this file:
 each flag is the mistake side of a rule, nearly always in the file its heading names. Cite that file and section, or the
-OWASP ID, as the source of a finding. Hono, ASP.NET Core, Azure Functions and the FastAPI logging
+OWASP ID, as the source of a finding. Hono, Azure Functions and the FastAPI logging
 setup keep their own Flags at the end of their file.
 
 ## Table of contents
@@ -11,6 +11,7 @@ setup keep their own Flags at the end of their file.
 3. [FastAPI](#3-fastapi)
 4. [Web and API security](#4-web-and-api-security)
 5. [Go](#5-go)
+6. [ASP.NET Core](#6-aspnet-core)
 
 ---
 
@@ -144,3 +145,12 @@ From `backend-go.md` and `backend-go-setup.md`.
 - Go/sqlc: generated code edited by hand or out of date with the migrations (`sqlc diff` fails); SQL built with `fmt.Sprintf` instead of parameters
 - `c.Bind…` instead of `c.ShouldBind…`: it writes a bare `400`, past the error mapper and the body limit
 - A package-level `var db *sql.DB`, config or logger instead of one passed down from `main.go`
+
+## 6. ASP.NET Core
+
+From `backend-aspnet.md` and `backend-aspnet-setup.md`.
+
+- EF Core: `DateTime` with no UTC converter.
+- ASP.NET Core `X-Request-ID` set directly on the response instead of in `Response.OnStarting` (missing from every 500)
+- `[DisableRequestSizeLimit]` on a route instead of `[RequestSizeLimit]` with a number
+- `BodyLimitMiddleware` before `UseRouting`: a route's own larger limit isn't applied yet

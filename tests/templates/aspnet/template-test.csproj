@@ -10,5 +10,6 @@
     <Using Include="System.Diagnostics" />
     <Using Include="System.Text.RegularExpressions" />
     <Using Include="Microsoft.AspNetCore.Diagnostics" />
+    <Using Include="Microsoft.AspNetCore.Http.Features" />
   </ItemGroup>
 </Project>

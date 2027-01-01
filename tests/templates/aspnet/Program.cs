@@ -1,6 +1,8 @@
 // A small app on the documented middleware. run.mjs reads what it prints.
 using System.Text.Json;
 
+if (args is ["body-limit"]) return await BodyLimitTest.RunAsync();
+
 var builder = WebApplication.CreateBuilder();
 builder.WebHost.UseUrls("http://127.0.0.1:0");
 builder.Logging.ClearProviders();
@@ -8,18 +10,8 @@ builder.Logging.AddJsonConsole(o => o.IncludeScopes = true);
 builder.Logging.AddFilter("Microsoft", LogLevel.None);
 var app = builder.Build();
 
-static Task Render(HttpContext context, int status, string code, string? reason = null)
-{
-    context.Response.StatusCode = status;
-    context.Items[RequestContextMiddleware.ErrorReasonKey] = reason ?? code;
-    return context.Response.WriteAsJsonAsync(new { error = new { code } });
-}
-
 app.UseMiddleware<RequestContextMiddleware>();
-app.UseExceptionHandler(e => e.Run(context => context.Features.Get<IExceptionHandlerFeature>()?.Error is AppException known
-    ? Render(context, known.Status, known.Code, known.Reason)
-    : Render(context, 500, "internal_error")));
-app.UseStatusCodePages(s => Render(s.HttpContext, s.HttpContext.Response.StatusCode, "not_found"));
+app.UseEnvelope();
 app.UseRouting();
 app.Use((context, next) => context.Request.Headers.ContainsKey("X-Anonymous")
     ? throw new AppException(401, "unauthenticated")
@@ -31,7 +23,7 @@ app.MapGet("/ready", (HttpContext context) => context.Request.Headers.ContainsKe
 app.MapGroup("/api/v1/orders").MapGet("/{id}", (string id) => id switch
 {
     "2" => throw new AppException(404, "order_not_found"),
-    "3" => throw new AppException(422, "validation_failed", "query.qty: invalid_type"),
+    "3" => throw new AppException(422, "validation_failed", reason: "query.qty: invalid_type"),
     "9" => throw new InvalidOperationException("private detail"),
     _ => Results.Ok(),
 });
@@ -56,8 +48,27 @@ foreach (var (name, path) in new[]
 }
 await app.StopAsync();
 await app.DisposeAsync(); // flushes the console logger
+return 0;
 
-internal sealed class AppException(int status, string code, string? reason = null) : Exception
+internal static class Envelope
+{
+    public static void UseEnvelope(this WebApplication app)
+    {
+        app.UseExceptionHandler(e => e.Run(context => context.Features.Get<IExceptionHandlerFeature>()?.Error is AppException known
+            ? Render(context, known.Status, known.Code, known.Reason)
+            : Render(context, 500, "internal_error")));
+        app.UseStatusCodePages(s => Render(s.HttpContext, s.HttpContext.Response.StatusCode, "not_found"));
+    }
+
+    private static Task Render(HttpContext context, int status, string code, string? reason = null)
+    {
+        context.Response.StatusCode = status;
+        context.Items[RequestContextMiddleware.ErrorReasonKey] = reason ?? code;
+        return context.Response.WriteAsJsonAsync(new { error = new { code } });
+    }
+}
+
+public class AppException(int status, string code, string message = "Request failed.", string? reason = null) : Exception(message)
 {
     public int Status => status;
     public string Code => code;
