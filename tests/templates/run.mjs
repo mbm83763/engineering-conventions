@@ -119,7 +119,7 @@ const stacks = {
   },
 
   aspnet() {
-    const doc = 'backend-aspnet.md';
+    const doc = 'backend-aspnet-setup.md';
     write('RequestContextMiddleware.cs', block(doc, 'class RequestContextMiddleware'));
     write('Log.cs', block(doc, 'void RequestCompleted'));
     return run('dotnet run');
