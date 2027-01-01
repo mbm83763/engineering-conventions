@@ -139,7 +139,7 @@ The **Checks** workflow runs all of this on every pull request and every Monday.
 
 ## Evals
 
-`evals/` holds seventeen behaviour cases in the `claude plugin eval` format, plus 36 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
+`evals/` holds eighteen behaviour cases in the `claude plugin eval` format, plus 36 trigger queries for tuning the skill description. [`evals/README.md`](evals/README.md) explains how to run them and what each run costs. Eval runs are billed to your account, and the judge is most of the cost.
 
 ![With the skill 9 of 11 graders passed, without it 8 of 11; the two with-skill failures were judge truncation and passed on re-run](docs/images/eval-results.svg)
 
@@ -221,6 +221,18 @@ With the fixed graders, again with one run per arm:
 | `react-menu-motion-follows-conventions` | 7 / 9      | 7 / 9   |
 
 In the first two cases, the only point lost with the skill is for running the tests, which needs a shell. Run by hand, both services passed all their tests. In the menu case the skill made no difference to the score this time: it lost points for not defining the shared easing and not writing shared presets, and the baseline for no presets and for not saying that a keyboard-opened palette shouldn't animate. The motion rules showed shared presets only for the Motion library, not for shadcn's CSS animations. With that added, one more run with the skill scored **9 / 9**.
+
+`reviews-hono-security` was run again the same day, now with a grader for the house format of a finding: **11 / 11 with the skill, 8 / 11 without**, for $1.72.
+
+`fastapi-endpoint-in-existing-service` measures what splitting the backend files saves. It adds one feature to a small service, and was run twice on the skill from before the endpoint split and twice on the current one:
+
+| Average of two runs                | Before | Now    | Change |
+| ---------------------------------- | ------ | ------ | ------ |
+| Tokens in the five core files      | 34,500 | 24,400 | −29%   |
+| Largest context, in tokens         | 94,200 | 76,800 | −18%   |
+| Cost                               | $0.98  | $0.83  | −15%   |
+
+All four runs passed every grader, and each service passed its 24 tests. The first row is the effect of the split, estimated at 2.7 characters per token. The other two also include chance, because Claude chose different extra files to read.
 
 ## Contributing a convention
 
