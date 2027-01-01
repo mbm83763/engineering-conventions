@@ -1,13 +1,8 @@
 // A small app on the documented middleware. run.mjs reads what it prints.
 import { Hono } from 'hono';
 import { requestId } from 'hono/request-id';
+import { AppError } from './app/core/app-error';
 import { requestContext } from './app/core/http/middleware/request-context.middleware';
-
-class AppError extends Error {
-  constructor(readonly status: 401 | 404 | 422 | 503, readonly code: string, readonly reason = code) {
-    super(code);
-  }
-}
 
 const app = new Hono();
 app.use('*', requestId({ limitLength: 64 }), requestContext());
@@ -20,7 +15,7 @@ const orders = new Hono();
 orders.get('/:id', (c) => {
   const id = c.req.param('id');
   if (id === '2') throw new AppError(404, 'order_not_found');
-  if (id === '3') throw new AppError(422, 'validation_failed', 'query.qty: invalid_type');
+  if (id === '3') throw new AppError(422, 'validation_failed', undefined, 'query.qty: invalid_type');
   if (id === '9') throw new Error('private detail');
   return c.json({});
 });
