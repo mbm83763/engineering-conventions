@@ -77,25 +77,9 @@ app/api/v1/<feature_name>/           # version prefix — see "Version Your API"
 ├── manager.ts                       # guard checks, idempotency + scope checks — Chain of Responsibility
 └── state-machine.ts                 # optional — State (only if the resource has >1 lifecycle state)
 
-app/core/                            # app-wide, shared across features
-├── db.ts                            # Singleton — one connection pool/client
-├── config.ts                        # Singleton — one loaded config instance
-├── base-repository.ts               # Template Method — fixed CRUD skeleton
-├── base-service.ts                  # Template Method — fixed execution skeleton
-├── unit-of-work.ts                  # transaction boundary spanning >1 repository (see "Transactions")
-├── secrets.ts                       # loads secrets from env/vault — never hardcoded, never logged
-├── logging.ts                       # Singleton — one logging setup: format, level, scrubbing, request context (see backend-logging.md)
-└── http/                            # app-wide API conventions
-    ├── envelope.ts                  # the {data, meta, error} shape every response uses
-    ├── error-mapper.ts              # maps exception classes → HTTP status codes
-    ├── jobs.ts                      # job-status table/repository for async long-running work
-    └── middleware/                  # Decorator — each middleware adds one behavior, chained in order
-        ├── request-context.middleware.ts # first in the chain after security headers and CORS — request ID + http.request.completed log
-        ├── auth.middleware.ts       # OAuth2 / signed API key check, enforces token scope
-        ├── rate-limit.middleware.ts # per-client request limits
-        ├── etag.middleware.ts       # conditional GET / 304 support
-        ├── idempotency.middleware.ts # dedupes writes by Idempotency-Key header
-        └── cors.middleware.ts       # explicit allow-list of origins/methods, never `*` with credentials
+app/core/                            # app-wide, shared across features, set up once (backend-setup.md §1):
+                                     # db, config, base-repository, unit-of-work, secrets, logging, and
+                                     # http/ with envelope, error-mapper, jobs and middleware/
 
 app/db/migrations/                    # schema migrations — see "Migrations"
 
@@ -103,8 +87,7 @@ app/shared/<domain>/                  # cross-feature code used by 2+ features b
 └── <thing_name>.ts                   # e.g. money/currency utils, address formatting — see
                                        # "Cross-Feature Shared Code"
 
-app/gateway.ts                        # Facade + Chain of Responsibility — composes the middleware
-                                       # chain (security headers → CORS → request context → auth → rate limit → idempotency → route) in one place
+app/gateway.ts                        # composes the middleware chain in one place (backend-setup.md §2)
 
 tests/                                # top level, then one folder per feature — see "Testing structure"
 ├── <feature_name>/                   # mirrors app/api/v1/<feature_name>/
@@ -123,18 +106,8 @@ trigger conditions above.
 ## Stack-specific notes
 
 The folder shape is the same in every stack; file names, casing and idiom
-follow each ecosystem (`snake_case.py`, `PascalCase.cs`). Each stack has one
-file with its names, gateway, database types, logging and security code.
-Load the one for the project's backend, never all four:
-
-| Backend | File |
-|---|---|
-| FastAPI, or Python on Azure Functions | `backend-fastapi.md` (logging setup: `backend-fastapi-logging.md`) |
-| Hono | `backend-hono.md` |
-| ASP.NET Core + EF Core | `backend-aspnet.md` |
-| Go + Gin + sqlc | `backend-go.md` |
-
-**CORS goes outside any middleware that writes its own reply** (request context's 413 or 500, a rate limit's 429): a reply written before CORS runs carries no CORS headers, and the browser hides it from the page.
+follow each ecosystem (`snake_case.py`, `PascalCase.cs`) and are in the stack's
+file. Load the one for the project's backend, never all four.
 
 ## Layer responsibilities
 
@@ -211,8 +184,6 @@ Load the one for the project's backend, never all four:
   run inside a unit of work that already rolled back once; commands must be
   safe to re-execute (this is also what makes idempotency work in practice,
   not just at the HTTP layer).
-* `base-repository.ts`'s Template Method skeleton should accept an optional
-  transaction/session handle rather than always opening its own connection.
 * Detached reads (see `repository.ts` above) don't need a transaction at
   all — a read is a single statement, commit-free. The unit of work only
   wraps **writes**: bulk/statement updates across more than one repository
@@ -230,19 +201,19 @@ Apply these on top of the folder structure above. Most are either a naming/schem
 5. **Use Meaningful Status Codes** → every exception in `exceptions/` carries a `statusCode` (400, 404, 409, 422, etc.); `app/core/http/error-mapper.ts` reads that field once, centrally, so no route handler ever picks a status code by hand.
 6. **Standardize Error Responses** → `app/core/http/envelope.ts` defines one `{ data, meta, error }` shape; every thrown exception is caught once, in the gateway, and rendered as `{ error: { code, message, details } }` — the same shape everywhere, never a per-route custom body.
 7. **Make Writes Idempotent** → `manager.ts` checks an `Idempotency-Key` header before calling `service.ts`; `app/core/http/middleware/idempotency.middleware.ts` short-circuits repeats. Wrapping the write itself as a **Command** (in `commands/`) makes "has this exact command already run" a natural check — same key in, same stored result out, no duplicate side effects.
-8. **Rate Limit & Throttle** → `app/core/http/middleware/rate-limit.middleware.ts`, a **Decorator** in the shared middleware chain — applies per-client limits before a request ever reaches a feature's `route.ts`.
-9. **Authenticate Properly** → `app/core/http/middleware/auth.middleware.ts` validates OAuth 2.0 tokens or signed API keys — never plaintext credentials — and attaches the resolved identity + scopes to the request for `manager.ts` to check.
-10. **Cache with ETags** → `app/core/http/middleware/etag.middleware.ts` hashes the assembled response body (the `responses/` DTO, after detachment — never a tracked entity) and handles `If-None-Match` → `304`. If that hash is expensive to recompute per request, `repository.proxy.ts` (**Proxy**) is where you'd cache the *underlying detached data* so the repository read is cheap — but the hash itself is computed from the response shape, not from repository/entity state.
+8. **Rate Limit & Throttle** → gateway middleware, before a request reaches a feature's `route.ts` (`backend-setup.md` §2).
+9. **Authenticate Properly** → gateway middleware validates the credential and attaches the resolved identity + scopes to the request for `manager.ts` to check (`backend-setup.md` §2).
+10. **Cache with ETags** → gateway middleware, computed from the response body (`backend-setup.md` §2).
 11. **Validate Every Request** → `schema/` — every route validates its input before `manager.ts` or `service.ts` ever runs, and rejects malformed input with a schema-shaped error via the same envelope from item 6. **Declare simple limits (length, range, format, array size) on the schema itself**, so they reach the OpenAPI spec and the form schemas generated from it (`testing.md` §4): Pydantic `Field(max_length=80)`, the Zod schema in `@hono/zod-openapi`, .NET Data Annotations (`[MaxLength(80)]`; minimal APIs enforce them only after `AddValidation()`, which answers with its own `400`, so map that to the item 6 envelope), or by hand in the Gin spec. A Pydantic `@field_validator` or a FluentValidation rule doesn't appear in the spec, so keep those for rules the schema can't express.
 12. **Stay Backward-Compatible** → within a version (`v1`), `responses/` only ever gains new optional fields — never renames or removes one a client might depend on. A field removal or shape change is what forces item 2 (a new version), not an edit to `v1`.
-13. **Front APIs with a Gateway** → `app/gateway.ts` — a **Facade** over the whole API that also implements the middleware order as a **Chain of Responsibility**: security headers → CORS → request context → auth → rate limit → idempotency → ETag → route. Every feature's `route.ts` mounts behind it; none of them reimplement these concerns.
+13. **Front APIs with a Gateway** → `app/gateway.ts` runs the shared middleware chain. Every feature's `route.ts` mounts behind it; none of them reimplement these concerns (`backend-setup.md` §2).
 14. **Use Webhooks for Events** → `events/<event_name>.subscriber.ts` (**Observer**) — instead of clients polling, a subscriber pushes the event payload to a registered webhook URL when `service.ts` emits it. Same folder, same pattern already used for internal side effects.
 15. **Handle Long Jobs Async** → `commands/<command_name>.command.ts` (**Command**) wraps the long-running work; `route.ts` returns `{ jobId }` immediately as a resource (`/jobs/:id`, not `/checkStatus`); `app/core/http/jobs.ts` tracks status; clients poll `GET /jobs/:id`.
 16. **Use a Response Envelope** → `app/core/http/envelope.ts` — every `responses/` file returns `{ data, meta, error }`; pagination info and errors each have one home instead of being bolted onto individual responses ad hoc.
 17. **Apply Least Privilege** → tokens carry scopes attached by `auth.middleware.ts`; `manager.ts`'s guard chain (**Chain of Responsibility**) includes a scope-check guard, so each endpoint declares and enforces the minimum scope it needs, nothing broader.
-18. **Explicit CORS Policy** → `app/core/http/middleware/cors.middleware.ts` allow-lists origins, methods, and headers explicitly; never wildcard origins when credentials/cookies are involved. **Expose `Retry-After` and `X-Request-ID`** (`expose_headers` / `exposeHeaders` / `WithExposedHeaders` / `ExposeHeaders`): neither is CORS-safelisted, so without it the browser hides the wait on a `429` and the id a user quotes when reporting an error. CORS goes outside any middleware that writes its own reply (Stack-specific notes).
+18. **Explicit CORS Policy** → set once in the gateway: an allow-list, never a wildcard origin with credentials (`backend-setup.md` §2).
 19. **Sanitize Beyond Shape Validation** → `schema/` (item 11) validates *shape and type*; it does not by itself prevent injection or stored XSS. Free-text fields that get rendered elsewhere or interpolated into queries still need explicit escaping/sanitization at the point of output or query construction — call this out in `service.ts`, don't assume schema validation covers it.
-20. **Never Log or Return Secrets** → `app/core/secrets.ts` is the only place secrets are loaded from; `error-mapper.ts` and any logging middleware must scrub known secret field names before writing to logs or returning error details to a client. Logging setup, request IDs, levels and what each layer logs, per stack, are in `backend-logging.md`.
+20. **Never Log or Return Secrets** → `app/core/secrets.ts` is the only place secrets are loaded from, and the error mapper and the log setup scrub them (`backend-setup.md` §2). What each layer logs is in `backend-logging.md`.
 
 > Items 9, 11, 17–20 are the security baseline of this list. The full OWASP mapping, with unsafe/safe code and review flags, starts at `security-owasp.md`, which routes to `security-web-api.md` (Top 10:2025 + API Top 10) and the other security files. Load them for any endpoint that crosses a trust boundary.
 

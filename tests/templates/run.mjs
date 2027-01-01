@@ -69,16 +69,17 @@ function run(command, { show = false } = {}) {
 const stacks = {
   fastapi() {
     const doc = 'backend-fastapi.md';
+    const setup = 'backend-fastapi-setup.md';
     const logging = 'backend-fastapi-logging.md';
     const errors = block('security-errors-logging.md', 'def error_envelope');
     write('app/core/logging.py', block(logging, 'def configure_logging') + '\n' + block('security-errors-logging.md', 'class ScrubFilter'));
     write('app/core/http/envelope.py', between(errors, '# app/core/http/envelope.py', '# app/core/http/error_response.py'));
     write('app/core/http/error_response.py', between(errors, '# app/core/http/error_response.py', '# app/core/http/error_mapper.py'));
     write('error_mapper.txt', between(errors, '# app/core/http/error_mapper.py'));
-    write('app/core/http/middleware/security_headers.py', between(block(doc, 'class SecurityHeadersMiddleware'), '# app/core/http/middleware/security_headers.py')
+    write('app/core/http/middleware/security_headers.py', between(block(setup, 'class SecurityHeadersMiddleware'), '# app/core/http/middleware/security_headers.py')
       .replace('class SecurityHeadersMiddleware', "SECURITY_HEADERS = {'X-Content-Type-Options': 'nosniff'}\n\nclass SecurityHeadersMiddleware"));
     write('app/core/http/middleware/request_context.py', block(logging, 'class RequestContextMiddleware'));
-    write('app/core/http/middleware/body_limit.py', between(block(doc, 'class BodyLimitMiddleware'), '# app/core/http/middleware/body_limit.py'));
+    write('app/core/http/middleware/body_limit.py', between(block(setup, 'class BodyLimitMiddleware'), '# app/core/http/middleware/body_limit.py'));
     const scrub = between(block(logging, 'def test_password_is_scrubbed'), '@pytest.fixture\ndef restore_root_logger', '# Application Insights export');
     write('test_documented.py', `import logging\nimport pytest\nfrom app.core.logging import configure_logging\n\n${scrub}`);
     const reads = block(doc, 'async def get_owned');
