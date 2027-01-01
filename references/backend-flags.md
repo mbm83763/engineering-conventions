@@ -2,7 +2,7 @@
 
 What to look for when reviewing backend code, with `reviewing.md`. Writing code doesn't need this file:
 each flag is the mistake side of a rule, nearly always in the file its heading names. Cite that file and section, or the
-OWASP ID, as the source of a finding. Hono, ASP.NET Core, Go, Azure Functions and the FastAPI logging
+OWASP ID, as the source of a finding. Hono, ASP.NET Core, Azure Functions and the FastAPI logging
 setup keep their own Flags at the end of their file.
 
 ## Table of contents
@@ -10,6 +10,7 @@ setup keep their own Flags at the end of their file.
 2. [Logging](#2-logging)
 3. [FastAPI](#3-fastapi)
 4. [Web and API security](#4-web-and-api-security)
+5. [Go](#5-go)
 
 ---
 
@@ -129,8 +130,17 @@ From `security-web-api.md`, and `security-integrations.md` for SSRF, A08 and API
 - A write schema that accepts unknown fields (mass assignment)
 - A repository update that takes a free-form dict, `**kwargs` or `Partial<Entity>` instead of a patch type limited to updatable fields (`backend-architecture.md` → Typed in, typed out)
 - An ORM entity/model returned directly instead of a `responses/` DTO
-- A `limit` param with no enforced maximum; no request-body size limit, or one that checks only `Content-Length` (chunked bodies pass), or a FastAPI limit whose exception the app turns into a `400` or `500` instead of a `413`
+- A `limit` param with no enforced maximum; no request-body size limit, or one that checks only `Content-Length` (chunked bodies pass), or a limit whose error the app turns into a `400`, `422` or `500` instead of a `413`
 
 **API10 Unsafe consumption of APIs**
 - An adapter passing a third-party payload to `service.ts` without validating it
 - An input value placed in an outbound URL path without encoding
+
+## 5. Go
+
+From `backend-go.md` and `backend-go-setup.md`.
+
+- sqlc: `pgtype.*`, `sql.Null*` or `any` in a repository signature.
+- Go/sqlc: generated code edited by hand or out of date with the migrations (`sqlc diff` fails); SQL built with `fmt.Sprintf` instead of parameters
+- `c.Bind…` instead of `c.ShouldBind…`: it writes a bare `400`, past the error mapper and the body limit
+- A package-level `var db *sql.DB`, config or logger instead of one passed down from `main.go`
