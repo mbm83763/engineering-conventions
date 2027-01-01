@@ -6,8 +6,8 @@ chain, `schema/` / `responses/` / `repository.ts` / `adapters/`, `lib/api`
 boundary, router → sub-agent → tool agent design). Security is built in the
 same places everything else is, not bolted on per endpoint.
 
-This file covers how to apply the rules and where the app, contract and device
-rules are. The review checklist and the OWASP IDs are in `reviewing.md`.
+Load this file for a review, or to find where app, contract and device security lives (§2). To write an
+endpoint, `security-web-api.md` is enough. The review checklist and the OWASP IDs are in `reviewing.md`.
 
 ## Table of contents
 - [1. How to apply](#1-how-to-apply)
@@ -19,7 +19,7 @@ rules are. The review checklist and the OWASP IDs are in `reviewing.md`.
 
 - **Writing code:** apply the convention for each category the change touches. Most are already satisfied by following `backend-architecture.md` and the frontend files. The security files say *which* existing convention covers *which* risk, and add what the architecture alone doesn't.
 - **Before building** a feature that crosses a trust boundary, do the lightweight threat model (`security-threat-model-and-tests.md` §1–2), and add the matching security tests (§4 in `security-threat-model-and-tests.md`) alongside the feature tests.
-- **Reviewing code:** use the **Flags** in each detail file as the per-category checklist, then finish with `reviewing.md` §2. Tag every security finding with its OWASP ID (e.g. `A01 / API1`, `LLM06`, `ASI03`) so severity and category are unambiguous.
+- **Reviewing code:** use the **Flags** in each detail file (`backend-flags.md` for backend code) as the per-category checklist, then finish with `reviewing.md` §2. Tag every security finding with its OWASP ID (e.g. `A01 / API1`, `LLM06`, `ASI03`) so severity and category are unambiguous.
 - **Defaults:** deny by default, fail closed, enforce on the server, allow-list over block-list, least privilege, and treat the model as untrusted. When unsure whether something is a security boundary, treat it as one.
 - **Scope:** don't add speculative hardening for threats the feature can't have (no SSRF guard on code that never makes outbound requests). The Scope rule in `SKILL.md` still holds. But a missing control on a real boundary is a defect, not an optional extra.
 - **Environment:** all security tooling and testing follows the Environment Restrictions in `~/.claude/CLAUDE.md`. Static analysis and dependency audits run locally. Dynamic scanning runs only against a confirmed-local instance.

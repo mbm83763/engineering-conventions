@@ -34,7 +34,7 @@ def error_envelope(code: str, message: str, request_id: str | None, details: lis
 _NAME = re.compile(r"[A-Za-z_]\w{0,63}|\d{1,4}")  # a field name or a list index
 
 def error_reason(code: str, details: list[dict] | None = None) -> str:
-    """`reason` for the request log (backend-logging.md §4): a 422's field paths and error types, else
+    """`reason` for the request log (backend-setup.md §3): a 422's field paths and error types, else
     the code. The caller picks the name of an unknown field or a dict key, so an unknown field is
     logged as `*`, and so is any key that isn't a plain name (an email, a card number)."""
     def field(detail: dict) -> str:

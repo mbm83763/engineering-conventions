@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 752" width="960" height="752" role="img" aria-labelledby="title desc">
   <title id="title">How a security review is routed</title>
-  <desc id="desc">security-owasp.md is the entry point. SKILL.md names the detail file for each concern: security-web-api (A01 to A10 and API1 to API10), security-auth-crypto (A04, A07), security-supply-chain and security-cicd-and-deploy (A02, A03), seven topic files (passwords and sessions, uploads and parsing, headers and rate limits, errors and logging, React, post-quantum, honeypots), security-llm-agentic (LLM01 to LLM10 and ASI01 to ASI10), security-threat-model-and-tests (STRIDE, ASVS 5.0), and the Android and Flutter files (M1 to M10), the WPF security file (DA1 to DA10), the contract files (SC01 to SC10) and the firmware file (I1 to I10).</desc>
+  <desc id="desc">security-owasp.md is the entry point. SKILL.md names the detail file for each concern: security-web-api and security-integrations (A01 to A10 and API1 to API10), security-auth-crypto (A04, A07), security-supply-chain and security-cicd-and-deploy (A02, A03), seven topic files (passwords and sessions, uploads and parsing, headers and rate limits, errors and logging, React, post-quantum, honeypots), security-llm-agentic (LLM01 to LLM10 and ASI01 to ASI10), security-threat-model-and-tests (STRIDE, ASVS 5.0), and the Android and Flutter files (M1 to M10), the WPF security file (DA1 to DA10), the contract files (SC01 to SC10) and the firmware file (I1 to I10).</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
@@ -62,7 +62,7 @@
   <g>
     <rect class="panel" x="330" y="110" width="598" height="44" rx="8"/>
     <circle class="g-sec" cx="348" cy="125" r="5"/>
-    <text class="t1 mono" x="360" y="129" font-size="13"><tspan font-weight="700">security-web-api.md</tspan></text>
+    <text class="t1 mono" x="360" y="129" font-size="13"><tspan font-weight="700">security-web-api.md, -integrations.md</tspan></text>
     <text class="t2" x="360" y="146" font-size="12">Endpoints, access control, queries, webhooks, outbound calls</text>
     <rect class="badge" x="828" y="121" width="84" height="22" rx="11"/>
     <text class="t1 mono" x="870" y="136" font-size="11" text-anchor="middle">API1–API10</text>

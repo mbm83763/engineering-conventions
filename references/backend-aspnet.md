@@ -184,7 +184,7 @@ public static partial class OrderLog
 - Scopes are ambient (async-local) and shared across every `ILogger` from the same factory, so `request_id` appears on all lines in the request.
 - **Don't:** `logger.LogInformation($"Captured {order.Id}")` (interpolation loses the structure — CA2254), or `logger.LogError(ex.Message)`.
 - Exceptions are logged once, in the exception handler: `logger.LogError(ex, "error.unhandled {error_type}", ex.GetType().Name)`, with the exception as the first argument. The exception to that is a database error, meaning a `System.Data.Common.DbException` anywhere in the `InnerException` chain: SQL Server's message repeats the duplicate value, so log `ex.GetType().Name`, the `SqlState` (or `SqlException.Number`) and `ex.StackTrace` as fields, and don't pass `ex`.
-- The exception handler also sets `context.Items[RequestContextMiddleware.ErrorReasonKey]` to the value from `backend-logging.md` §4: the `error.code`, or for a 422 the field paths and error types. Replies the framework writes itself (401, 403, 404, 429) never reach that handler, so set it where their envelope is rendered (`UseStatusCodePages`, the rate limiter's `OnRejected`).
+- The exception handler also sets `context.Items[RequestContextMiddleware.ErrorReasonKey]` to the value from `backend-setup.md` §3: the `error.code`, or for a 422 the field paths and error types. Replies the framework writes itself (401, 403, 404, 429) never reach that handler, so set it where their envelope is rendered (`UseStatusCodePages`, the rate limiter's `OnRejected`).
 - If you use the built-in `AddHttpLogging` instead of the middleware's completed event, restrict `LoggingFields` to `RequestMethod | RequestPath | ResponseStatusCode | Duration`. Never headers or bodies.
 
 ### 3.1 Testing logs
@@ -198,7 +198,7 @@ Assert.Contains(record.StructuredState!, kv => kv.Key == "order_id" && kv.Value 
 
 ## 4. Security code
 
-The rules and Flags for each ID are in `security-web-api.md`.
+The rules for each ID are in `security-web-api.md`, and the Flags in `backend-flags.md` §4.
 
 ### A01 Broken access control
 

@@ -1,7 +1,8 @@
 # Backend: Database Conventions
 
 Schema and query conventions for the house backends, on **SQL Server** (the
-default), **PostgreSQL**, and **SQLite** (single-node apps and local tools),
+default), **PostgreSQL**, and **SQLite** (single-node apps and local tools, with
+its own notes in `backend-database-sqlite.md`),
 through SQLAlchemy, Drizzle, EF Core, or sqlc (Go). The model file is the
 source of truth and migrations are generated from it — except in Go, where
 the hand-written goose migrations are the source of truth and sqlc generates
@@ -12,6 +13,9 @@ All database work by the agent runs against a **local** database only — see
 the Environment Restrictions in `~/.claude/CLAUDE.md` (no DROP/TRUNCATE, no
 migrations or DDL outside local, no tunnels, no unfiltered deletes).
 
+The app's database login and connection are in `backend-setup.md` §4, and the
+Flags for a review in `backend-flags.md` §1.
+
 ## Table of contents
 1. [Naming](#1-naming)
 2. [Keys and IDs](#2-keys-and-ids)
@@ -19,11 +23,8 @@ migrations or DDL outside local, no tunnels, no unfiltered deletes).
    - [3.1 Getting the types back out](#31-getting-the-types-back-out)
 4. [Constraints and integrity](#4-constraints-and-integrity)
 5. [Queries](#5-queries)
-6. [Database identities](#6-database-identities)
 7. [SQL Server notes](#7-sql-server-notes)
 8. [PostgreSQL notes](#8-postgresql-notes)
-9. [SQLite notes](#9-sqlite-notes)
-- [Flags](#flags)
 
 ---
 
@@ -87,7 +88,7 @@ stack's file: `backend-fastapi.md`, `backend-hono.md`, `backend-aspnet.md` or
 - Foreign keys are declared, with an index on the FK column.
 - **Business invariants the database can hold are enforced there too:** a unique constraint for "one result per correlation ID", a filtered unique index for "at most one row in use", a `CHECK` for allowed statuses or `amount > 0`. The app also validates them, but the database is the backstop against races.
 - **Concurrency:** rows edited by more than one actor carry a concurrency token — `ROWVERSION` (SQL Server), `xmin` or a `version` column (PostgreSQL) — and updates check it (`backend-architecture.md` → re-attach exception).
-- **Append-only history** for anything audited or versioned: insert a new version, never update or delete the old row. The app's database identity then needs no UPDATE/DELETE grant at all (§6).
+- **Append-only history** for anything audited or versioned: insert a new version, never update or delete the old row. The app's database identity then needs no UPDATE/DELETE grant at all (`backend-setup.md` §4).
 - **Soft delete** (`deleted_at_utc`) only when the business needs restore or retention. Then every read filters it, via a global query filter (EF `HasQueryFilter`) or the repository base. Otherwise delete for real, and record the deletion as an audit event.
 
 ## 5. Queries
@@ -102,14 +103,6 @@ stack's file: `backend-fastapi.md`, `backend-hono.md`, `backend-aspnet.md` or
 - **Transactions are short:** no network calls (LLM, HTTP) while a transaction is open. Fetch, call the model, then open the unit of work and write.
 - **Parameterised, always** (`security-web-api.md` A05). Raw SQL is a last resort, kept in the repository, with a comment explaining why the ORM couldn't express it. With sqlc every query is SQL in `query.sql` with `?`/`$1`/`sqlc.arg()` parameters — that's the normal path, not a last resort — but dynamic SQL assembled in Go strings still is.
 - **Look at the SQL and the plan** for any new query on a large table, locally: `str(stmt.compile(...))`, Drizzle `.toSQL()`, EF `ToQueryString()`, the sqlc query itself, then `SET STATISTICS IO ON` / `EXPLAIN ANALYZE` / SQLite `EXPLAIN QUERY PLAN`.
-
-## 6. Database identities
-
-- **The app connects as its own identity** with only the grants it uses (`SELECT, INSERT` on specific tables, for example). Never `db_owner`, `sysadmin`, or the database's admin user.
-- **Schema changes run as a different identity** from the app's, so a compromised app can't alter or drop tables.
-- **Prefer managed identity / Entra ID auth** over SQL passwords. When a password is unavoidable, it comes from the secrets loader (`security-errors-logging.md` §8).
-- **The required grants are documented** next to the schema (the model file's module docstring, or the header of the generated migration), so whoever applies them doesn't have to guess.
-- **Connections are encrypted:** `Encrypt=yes` (SQL Server, ODBC Driver 18 defaults to it) and `sslmode=require` or stricter (PostgreSQL) (`security-auth-crypto.md` A04).
 
 ## 7. SQL Server notes
 
@@ -128,44 +121,4 @@ stack's file: `backend-fastapi.md`, `backend-hono.md`, `backend-aspnet.md` or
 - `INSERT ... ON CONFLICT (...) DO NOTHING / DO UPDATE` for idempotent writes, targeting a named unique constraint.
 - Partial indexes for filtered uniqueness and hot subsets (`WHERE deleted_at_utc IS NULL`).
 - `jsonb`, not `json`, when you store JSON at all.
-- Set a `statement_timeout` on the app's role or connection (`security-web-api.md` A10).
-
-## 9. SQLite notes
-
-For a single-node service, an on-device store, or a local tool — not for an
-app that will run more than one writer process or instance.
-
-- **Driver (Go):** `modernc.org/sqlite` (pure Go, no CGO, so Windows and cross-compiles just work). Python: the stdlib `sqlite3` / `aiosqlite`.
-- **Every connection runs the same pragmas**, set in the DSN or a connect hook, never once at startup: `journal_mode=WAL`, `busy_timeout=5000`, `foreign_keys=ON` (it is **off by default, per connection**), `synchronous=NORMAL`.
-- **One writer.** Open a write pool capped at one connection (`db.SetMaxOpenConns(1)`) and a separate read-only pool for readers; start write transactions with `BEGIN IMMEDIATE` (`_txlock=immediate`) so two writers queue instead of failing with `SQLITE_BUSY` on upgrade.
-- **`STRICT` tables** (`CREATE TABLE ... ) STRICT;`) so a column only accepts its declared type — without it SQLite stores anything anywhere.
-- **Timestamps** are one fixed-width UTC format everywhere (`YYYY-MM-DDTHH:MM:SS.sssZ`) so text comparison and `ORDER BY` are correct. Convert at the repository boundary with one helper; never let the driver pick a format.
-- **Named constraints** work inline: `CONSTRAINT UQ_device_public_id UNIQUE (public_id)`, `CONSTRAINT CK_beacon_status CHECK (...)`, `CONSTRAINT FK_device_app_user FOREIGN KEY (...)`; indexes are always `CREATE INDEX IX_...`.
-- **Partial unique indexes** for "at most one active row": `CREATE UNIQUE INDEX UX_device_user_id_active ON device (user_id) WHERE status = 'active';`.
-- **Idempotent writes:** `INSERT ... ON CONFLICT (...) DO NOTHING / DO UPDATE`, targeting a unique constraint; `UPDATE ... RETURNING` (3.35+) or the affected-row count decides races for conditional updates.
-- **Concurrency token:** a `version INTEGER NOT NULL` column, incremented by `UPDATE ... SET version = version + 1 WHERE id = ? AND version = ?`.
-- **No database identities** (§6 doesn't apply): access control is the **file's OS permissions** (readable and writable by the service account only). The DB file, `-wal` and `-shm` live outside the web root and outside the repo (`.gitignore` covers `*.db`, `*.db-wal`, `*.db-shm`). Encryption at rest comes from the disk/volume, or SQLCipher when the file itself must be encrypted.
-- **Backups** use `VACUUM INTO 'backup.db'` or the online backup API — never a plain file copy of a WAL database while it's open.
-- **The local DB file is local dev data:** deleting or recreating it is "Local data loss" under the Environment Restrictions — ask first. Tests use a fresh temp file or `file::memory:?cache=shared` per test, never the dev DB.
-
----
-
-## Flags
-
-- An unnamed constraint or index, or a table/column name that breaks the naming rules
-- A sequential integer ID exposed in an API or URL
-- An idempotent write with no unique constraint behind it
-- `FLOAT`/`REAL` for money; a timestamp that isn't UTC (`DATETIME`, `timestamp` without tz, `GETDATE()`, `now()` without tz)
-- An enum stored as an ordinal
-- `NVARCHAR(MAX)`/`text` for a field with a known bound, or JSON columns that get filtered or joined on
-- A nullable column with no reason, or a foreign key with no index
-- An invariant enforced only in app code when a constraint could hold it
-- A shared, editable row with no concurrency token
-- An UPDATE or DELETE on audited/versioned history
-- A list query with no bound, or OFFSET pagination on a large growing table
-- An N+1 pattern (a query inside a loop over rows)
-- A model or HTTP call made while a transaction is open
-- The app connecting as an admin/owner identity, or with grants it doesn't use
-- SQL Server: a table clustered on a UUIDv7, a row comparison `(a, b) < (x, y)`, `IS 1`/`IS TRUE` (or SQLAlchemy `.is_(True)` on a boolean column), `OFFSET` without `ORDER BY`, `MERGE` for upserts, legacy `DATETIME`
-- SQLite: a non-`STRICT` table; `foreign_keys` not enabled on every connection; no `busy_timeout`/WAL; more than one write connection, or write transactions without `BEGIN IMMEDIATE`; timestamps in mixed or variable-width formats; money as `REAL`; the DB file inside the repo or web root, or copied while open
-- A type read back from the database that differs from §3's table, because the ORM or driver mapping was never set (§3.1)
+- Set a `statement_timeout` on the app's role or connection (`backend-setup.md` §4).

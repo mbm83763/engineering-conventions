@@ -67,7 +67,7 @@ and API4 (Resource Consumption). ASVS 5.0 V5 is the depth reference.
 
 - **Harden every XML parser on untrusted input**, including XML hidden inside other formats (SVG, DOCX/XLSX, SAML, SOAP). Disable DTD processing, external general and parameter entities, and XInclude at construction, and bound entity expansion (billion laughs).
 - **Prefer JSON.** Accept XML only where a contract requires it.
-- If the parser must resolve any URI, restrict schemes to an allow-list — no `file://`, `php://`, `jar://`, and no `http://` into private/metadata ranges (the SSRF rules in `security-web-api.md` A01 apply to entity fetches too).
+- If the parser must resolve any URI, restrict schemes to an allow-list — no `file://`, `php://`, `jar://`, and no `http://` into private/metadata ranges (the SSRF rules in `security-integrations.md` A01 apply to entity fetches too).
 - Generic parse errors only; never echo file contents or paths from a failed parse (`security-errors-logging.md` §6).
 
 ```python

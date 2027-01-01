@@ -181,7 +181,7 @@ always agree (`git-and-release.md` §6):
 
 - **Launching things:** `Process.Start` with `UseShellExecute = true` only for an allow-listed `https:` URL (parsed with `Uri`, scheme checked) or a path the app created itself. Never pass a string from the server, a file or the user straight to the shell: `file:`, UNC paths and custom URI schemes run code.
 - **No `XamlReader.Load` or `XamlReader.Parse` on untrusted input.** XAML can instantiate types and run code.
-- **Deserialization:** `System.Text.Json` into concrete types only; no `BinaryFormatter`, `NetDataContractSerializer` or Json.NET `TypeNameHandling` (`security-web-api.md` A08). Untrusted XML, CSV and Office files follow `security-uploads-parsing.md` §10.
+- **Deserialization:** `System.Text.Json` into concrete types only; no `BinaryFormatter`, `NetDataContractSerializer` or Json.NET `TypeNameHandling` (`security-integrations.md` A08). Untrusted XML, CSV and Office files follow `security-uploads-parsing.md` §10.
 - **Files the user picks** are opened through the file dialogs, and the app validates type and size before parsing. Paths built from data (an attachment name from the server) are combined with `Path.Join`, normalized with `Path.GetFullPath`, and checked to stay inside the target folder.
 - **WebView2** (avoid when possible): no `AddHostObjectToScript` for untrusted content, a `NavigationStarting` allow-list of HTTPS origins, `AreDevToolsEnabled = false` in release, and its user-data folder under `%LOCALAPPDATA%\<App>\`.
 - **IPC and single instance:** a named pipe or mutex used for single-instance hand-off gets an ACL for the current user only, and the arguments it carries are validated like any input (DA6).
