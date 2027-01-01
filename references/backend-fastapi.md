@@ -118,7 +118,7 @@ async def get_owned(self, order_id: UUID, owner_id: UUID) -> Order | None:
     return order
 
 # manager.py — None means "not found", whether it doesn't exist or isn't yours
-order = await self.repo.get_owned(order_id, owner_id=caller.id)
+order = await self.service.get(order_id, owner_id=caller.id)  # service.get returns repo.get_owned(...)
 if order is None:
     raise OrderNotFound(order_id)  # statusCode 404
 ```

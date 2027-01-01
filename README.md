@@ -177,7 +177,9 @@ Claude found every planted mistake either way, so these cases guard against regr
 | Skill, before the split     | 6 / 10 |
 | No skill                    | 4 / 10 |
 
-With the skill, Claude used the house envelope and test folders; without it, neither. One point between the two skill versions is within chance, so this shows no sign of harm, not an improvement. Both skill versions left out `manager` and `schema/`, which costs two points, and the grader for running the tests can't pass without a shell. The three runs cost $7.42.
+With the skill, Claude used the house envelope and test folders; without it, neither. One point between the two skill versions is within chance, so this shows no sign of harm, not an improvement. Both skill versions left out `manager` and `schema/`, which cost two points, and the grader for running the tests can't pass without a shell. The three runs cost $7.42.
+
+The rule now requires `manager` in every feature, and `schema/` only when there is a body or query to validate. Run once more with the skill, the case scored **9 / 10**, for $3.88: Claude wrote `manager`, and only the grader that needs a shell failed. One of the two points gained comes from the grader, which no longer asks for `schema/` here; by that grader the earlier runs with the skill score 8 and 7.
 
 Two cases haven't been run yet: `react-menu-motion-follows-conventions` and `designs-smoke-and-contract-tests`.
 
