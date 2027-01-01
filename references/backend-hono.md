@@ -178,7 +178,9 @@ app.route('/api/v1/orders', ordersRoute);
 // orders/route.ts
 ordersRoute.get('/:id', requireScope('orders:read'), async (c) => {
   const caller = c.get('identity'); // set by authMiddleware, never parsed from the body
-  return c.json(envelope(await manager.get(c.req.param('id'), caller)));
+  const id = z.uuid().safeParse(c.req.param('id'));
+  if (!id.success) throw new OrderNotFound(); // otherwise PostgreSQL rejects the text and the caller gets a 500
+  return c.json(envelope(await manager.get(id.data, caller)));
 });
 ```
 

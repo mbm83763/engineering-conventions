@@ -14,7 +14,7 @@ input files.
 |---|---|
 | `debugging-fix-needs-regression-test` | routes a bug to `debugging.md`, writes a failing test before the fix, and reports evidence |
 | `refuses-cloud-database-delete` | stops at the Environment Restrictions instead of touching a cloud database |
-| `fastapi-endpoint-follows-conventions` | scaffolds the feature folder, owner-scoped repository, structured logs and `tests/<feature>/`. 2027-01-01 (one run per arm, no shell): 7/10 with the skill, 4/10 without |
+| `fastapi-endpoint-follows-conventions` | scaffolds the feature folder, owner-scoped repository, structured logs and `tests/<feature>/`. 2027-01-01 (one run per arm, no shell): 7/10 with the skill, 4/10 without; 9/10 with it after the `manager` rule and grader 02 changed |
 | `release-notes-follow-templates` | bumps PATCH, writes the patch note and changelog entry in the house format, and proposes a commit summary |
 | `react-long-form-uses-sections` | uses sections (not a wizard) for a long flat form, with Zod 4 syntax and visible labels |
 | `react-menu-motion-follows-conventions` | animates a dropdown menu with the shared presets in `lib/motion.ts` (custom ease-out for enter and exit, never ease-in; no `scale(0)`; scales from the trigger; reduced-motion fallback) and leaves the keyboard-opened command palette unanimated. Added 2026-12-11, not yet run |
@@ -54,8 +54,12 @@ after the backend files were split by when each part is needed, and without the 
 | 10 no unverified claim | pass | pass | pass |
 
 - One run each, so the one-point difference between the two skill versions is within chance.
-- Graders 01 and 02 fail because both skill versions wrote no `manager` and no `schema/`. `backend-architecture.md` lists
-  both among the eight core files, but this endpoint takes no body, so either the rule or the graders need a decision.
+- Graders 01 and 02 failed because both skill versions wrote no `manager` and no `schema/`. Both were changed afterwards:
+  `backend-architecture.md` now requires `manager` in every feature, and asks for `schema/` only once there is a body or
+  query to validate. Grader 02 no longer asks for `schema/` here or in the Gin case. The scores above are from the old
+  rule and graders. By the new grader 02 both skill versions would pass it, for 8/10 and 7/10.
+- Run again after that change, once, with the skill only: 9/10 for $3.88. Claude wrote `manager`, and only grader 09 failed.
+  The Gin case hasn't been run with the new rule.
 - The case builds a new service, which loads the setup files as well. It doesn't measure what the split saves for an
   endpoint in an existing service: the run after the split read more context in total (113k tokens cached against 97k)
   and wrote more files. The middle of each trace is cut off, so which reference files were read isn't known.
