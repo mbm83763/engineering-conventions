@@ -1,8 +1,8 @@
 # Reviewing
 
 Load for every review: code, security or design. It holds how to write the findings, the security
-checklist, and the OWASP IDs and severity scale. The layer files' **Flags** lists are the other half
-of a review.
+checklist, and the OWASP IDs and severity scale. The **Flags** lists are the other half of a review:
+in the layer files, and for backend code also in `backend-flags.md`.
 
 ## Table of contents
 - [1. Writing the findings](#1-writing-the-findings)

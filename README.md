@@ -30,11 +30,11 @@ In a repo built on a different stack, the skill follows that repo's own conventi
 
 ![security-owasp.md is the entry point, and each concern has its own detail file, tagged with its OWASP list](docs/images/security-map.svg)
 
-Security work starts at `references/security-owasp.md`, and `SKILL.md` names the file for each concern. Every review also loads `references/reviewing.md`, which holds the format for findings, the checklist and the OWASP IDs. Covered:
+Security reviews start at `references/security-owasp.md`, and `SKILL.md` names the file for each concern. Every review also loads `references/reviewing.md`, which holds the format for findings, the checklist and the OWASP IDs, and a backend review adds the Flags in `references/backend-flags.md`. Covered:
 
 - the OWASP Top 10:2025 and API Security Top 10
 - the LLM Top 10 and Agentic Top 10
-- one file per topic: sessions, uploads, headers and rate limits, errors and logging, React, post-quantum, honeypots
+- one file per topic: outbound calls and webhooks, sessions, uploads, headers and rate limits, errors and logging, React, post-quantum, honeypots
 - CI/CD and deployment
 - threat modeling and ASVS
 - the Mobile, Desktop, Smart Contract and IoT Top 10 mappings in the Android, Flutter, WPF, Solidity and firmware files
@@ -74,6 +74,8 @@ SKILL.md                    always-apply rules + routing table (the entry point)
 global/CLAUDE.md            Environment Restrictions to copy into ~/.claude/CLAUDE.md
 references/                 one file per area; loaded only when the task needs it
   backend-*.md              rules: architecture, patterns, database, logging, Azure Functions
+  backend-setup.md          what a service sets up once: app/core, gateway, connections (FastAPI's code in -fastapi-setup)
+  backend-flags.md          what a backend review looks for; not loaded when writing code
   backend-<stack>.md        one per stack (fastapi, hono, aspnet, go): gateway, types, logging, security code
   frontend-*.md             data layer, styling, motion, tables and drag-and-drop, app shell, UX laws
   mobile-android*.md        Kotlin + Compose, Keystore, OWASP Mobile Top 10; BLE in its own file
@@ -91,8 +93,8 @@ references/                 one file per area; loaded only when the task needs i
   hig/                      123 HIG pages in Apple's wording
 templates/tracking-plan.md  the tracking plan a project copies to docs/tracking-plan.md
 templates/worst-case-data.md values that break UI, copied into web and Flutter test fixtures
-scripts/                    check-refs.mjs, contrast.mjs (+ tests)
-tests/templates/            runs the backend stack files' request-log code on the newest framework versions
+scripts/                    check-refs.mjs, contrast.mjs (+ tests, and a test of the frontend 401 handler)
+tests/templates/            runs the backend stack files' request-log code, and FastAPI's update and login, on the newest versions
 evals/                      behaviour cases and trigger queries
 docs/images/                the illustrations in this README
 pentest-kali/               authorized-pentest skill (cyber branch only — see below)
@@ -131,7 +133,7 @@ All are Node with no dependencies.
 
 Tests: `node --test scripts/*.test.mjs`.
 
-`node tests/templates/run.mjs <fastapi|functions|hono|aspnet|go>` copies the logging setup and request middleware out of a backend stack file, runs them in a small app on the newest framework versions, and checks that every stack writes the same log lines. It downloads packages and writes only to `tests/templates/.build/`.
+`node tests/templates/run.mjs <fastapi|functions|hono|aspnet|go>` copies the logging setup and request middleware out of a backend stack file, runs them in a small app on the newest framework versions, and checks that every stack writes the same log lines. For FastAPI it also runs the update and login samples against an in-memory database. It downloads packages and writes only to `tests/templates/.build/`.
 
 The **Checks** workflow runs all of this on every pull request and every Monday.
 
@@ -141,7 +143,7 @@ The **Checks** workflow runs all of this on every pull request and every Monday.
 
 ![With the skill 9 of 11 graders passed, without it 8 of 11; the two with-skill failures were judge truncation and passed on re-run](docs/images/eval-results.svg)
 
-The newest case, `reviews-post-quantum-readiness`, asks Claude to review crypto code for a clinic check-in system: a FastAPI backend and ESP32 beacons that stay on the wall for 10 years. It was run once with the skill and once without on 2026-12-06:
+`reviews-post-quantum-readiness` asks Claude to review crypto code for a clinic check-in system: a FastAPI backend and ESP32 beacons that stay on the wall for 10 years. It was run once with the skill and once without on 2026-12-06:
 
 | Grader                                          | With skill | Without    |
 | ----------------------------------------------- | ---------- | ---------- |
@@ -173,9 +175,32 @@ Four review cases followed on the same day, all graded on `answer.md` with one r
 
 The four cost $11.86 together. The Android baseline lost a point both times for not declaring `neverForLocation`, and its reasoning was sound: the flag can hide beacon advertisements. That rule in `mobile-android.md` now carries the beacon caveat, and the grader accepts either reasoned decision. A file-graded re-run of the post-quantum case passed all 12 graders, including the two that failed on judge truncation before.
 
+Four more review cases were run on 2026-12-31, again with one run per arm. **The skill made no difference to these scores:**
+
+| Case                              | With skill | Without |
+| --------------------------------- | ---------- | ------- |
+| `reviews-aspnet-efcore-api`       | 9 / 10     | 9 / 10  |
+| `reviews-flutter-checkin-app`     | 9 / 10     | 9 / 10  |
+| `reviews-wpf-shared-database-app` | 10 / 11    | 10 / 11 |
+| `reviews-solidity-rewards`        | 11 / 12    | 11 / 12 |
+
+Claude found every planted mistake either way, so these cases guard against regressions but don't show what the skill adds. The one point lost, in both arms, was for the house format of a finding, and that rule has been rewritten since.
+
+`fastapi-endpoint-follows-conventions` was run on 2027-01-01 to check that splitting the backend files did no harm. It builds a small new service, with one run per version and no shell:
+
+| Version                     | Score  |
+| --------------------------- | ------ |
+| Skill, after the split      | 7 / 10 |
+| Skill, before the split     | 6 / 10 |
+| No skill                    | 4 / 10 |
+
+With the skill, Claude used the house envelope and test folders; without it, neither. One point between the two skill versions is within chance, so this shows no sign of harm, not an improvement. Both skill versions left out `manager` and `schema/`, which costs two points, and the grader for running the tests can't pass without a shell. The three runs cost $7.42.
+
+Two cases haven't been run yet: `react-menu-motion-follows-conventions` and `designs-smoke-and-contract-tests`.
+
 ## Contributing a convention
 
-1. Change the reference file that owns the topic, and add a **Flags** line if reviewers should catch the problem.
+1. Change the reference file that owns the topic, and add a **Flags** line if reviewers should catch the problem. For the shared backend files and FastAPI, that line goes in `backend-flags.md`, and the rule itself must be in the file that owns it.
 2. Keep a file to what one kind of task needs. `check-refs.mjs` fails above 28,000 characters (13,000 for the body of `SKILL.md`): split the file by when each part is needed, and name the new file in `SKILL.md`.
 3. Add or update an eval case: copy a folder in `evals/`, change the prompt, and write one checkable statement per grader file.
 4. Run `node scripts/check-refs.mjs` and `node --test scripts/*.test.mjs`; both must pass. After changing a backend stack file's logging code, also run `node tests/templates/run.mjs <stack>`. Cite another file's section as `file.md` §N, with the full file name, never a shortened one.

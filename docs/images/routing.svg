@@ -113,7 +113,7 @@
   <circle class="g-be" cx="578" cy="124" r="5"/>
   <text class="t1" x="590" y="128.5" font-size="13" font-weight="700">Backend</text>
   <text class="t2 mono" x="578" y="148" font-size="12">backend-&lt;stack&gt; · backend-architecture</text>
-  <text class="t2 mono" x="578" y="164" font-size="12">-database · -logging · -patterns · -function-apps</text>
+  <text class="t2 mono" x="578" y="164" font-size="12">-database · -logging · -setup · -patterns · -flags</text>
 
   <rect class="panel" x="560" y="178" width="368" height="64" rx="8"/>
   <circle class="g-fe" cx="578" cy="196" r="5"/>
@@ -150,7 +150,7 @@
   <rect class="panel" x="560" y="554" width="368" height="50" rx="8"/>
   <circle class="g-sec" cx="578" cy="570" r="5"/>
   <text class="t1" x="590" y="574.5" font-size="13" font-weight="700">Security</text>
-  <text class="t2 mono" x="578" y="594" font-size="12">reviewing · security-owasp · 13 topic files</text>
+  <text class="t2 mono" x="578" y="594" font-size="12">reviewing · security-owasp · 14 topic files</text>
 
   <!-- always-apply rules -->
   <text class="t2" x="32" y="626" font-size="11" font-weight="700" letter-spacing="1">ALWAYS APPLY, ON EVERY TASK</text>

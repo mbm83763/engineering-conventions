@@ -139,7 +139,7 @@ export const requestContext = (): MiddlewareHandler => async (c, next) => {
 // app/gateway.ts — after secureHeaders() (§4, A02) and cors(): a reply written before cors() runs has no CORS headers
 import { cors } from 'hono/cors';
 import { requestId } from 'hono/request-id';
-app.use('*', cors(corsOptions));                                   // backend-architecture.md item 18
+app.use('*', cors(corsOptions));                                   // backend-setup.md §2
 app.use('*', requestId({ limitLength: 64 }), requestContext());  // requestId echoes X-Request-Id
 ```
 
@@ -151,7 +151,7 @@ log().warn({ provider: 'stripe', attempt, status, duration_ms }, 'payments.call.
 
 - **Don't:** `` log().info(`captured ${order.id}`) `` or `console.log(...)`.
 - Errors are logged once, in `app.onError` (the error mapper), as `log().error({ err, error_type: err.constructor.name }, 'error.unhandled')` (`err.name` is only `Error` for many library errors). The `err` serializer above writes the stack, without the row values of a failed query.
-- `app.onError` and `app.notFound` also call `c.set('errorReason', reason)` with the value from `backend-logging.md` §4: the `error.code`, or for a 422 the field paths and error types.
+- `app.onError` and `app.notFound` also call `c.set('errorReason', reason)` with the value from `backend-setup.md` §3: the `error.code`, or for a 422 the field paths and error types.
 - Drizzle: `drizzle(client, { logger: config.env === 'local' })`.
 - **Cloudflare Workers:** no pino. Use a small `log()` wrapper in `app/core/logging.ts` that writes `console.log(JSON.stringify({ ts, level, event, ...fields }))`, with the same redaction list applied before stringifying. Workers Logs indexes JSON fields.
 
@@ -166,7 +166,7 @@ expect(lines).toContainEqual(expect.objectContaining({ event: 'order.payment.cap
 
 ## 4. Security code
 
-The rules and Flags for each ID are in `security-web-api.md`.
+The rules for each ID are in `security-web-api.md`, and the Flags in `backend-flags.md` §4.
 
 ### A01 Broken access control
 

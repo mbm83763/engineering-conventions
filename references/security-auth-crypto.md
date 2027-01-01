@@ -1,7 +1,7 @@
 # Security: Cryptography & Authentication (A04, A07)
 
 Load when the change touches login, tokens, OAuth/OIDC, encryption, hashing, signatures or key
-storage. The stack's JWT code is under "Security code" in its own file (`backend-fastapi.md`,
+storage. The stack's JWT code is under "Security code" in its own file (`backend-fastapi-setup.md`,
 `backend-hono.md`, `backend-aspnet.md`, `backend-go.md`). Password storage and sessions: `security-passwords-sessions.md`.
 
 ## Table of contents
