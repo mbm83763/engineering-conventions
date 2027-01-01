@@ -101,9 +101,9 @@ endpoint and its page), load the rows for each layer.
 
 | The change touches | Load |
 |---|---|
-| Any backend code | The project's stack file, never another stack's: `backend-fastapi.md`, `backend-hono.md`, `backend-aspnet.md` (with EF Core) or `backend-go.md` (Gin + sqlc + goose) |
+| Any backend code | The project's stack file, never another stack's: `backend-fastapi.md`, `backend-hono.md`, `backend-aspnet.md` (EF Core) or `backend-go.md` (Gin + sqlc) |
 | Routes, services, repositories, API design, transactions, migrations, test layout | `backend-architecture.md` |
-| A new service, `app/core/`, the gateway, middleware, the database connection | `backend-setup.md`, with `backend-fastapi-setup.md`, `backend-aspnet-setup.md` or `backend-go-setup.md` |
+| A new service, `app/core/`, gateway, middleware, database connection | `backend-setup.md`, with `backend-fastapi-setup.md`, `backend-hono-setup.md`, `backend-aspnet-setup.md` or `backend-go-setup.md` |
 | An optional folder or design pattern (adapter, strategy, factory, event, command, builder, state machine), SOLID | `backend-patterns.md` |
 | Tables, columns, keys, indexes, queries | `backend-database.md`; for SQLite also `backend-database-sqlite.md` |
 | A new route, service, adapter or job, or any log call | `backend-logging.md` |
