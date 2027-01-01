@@ -130,7 +130,7 @@ From `security-web-api.md`, and `security-integrations.md` for SSRF, A08 and API
 - A write schema that accepts unknown fields (mass assignment)
 - A repository update that takes a free-form dict, `**kwargs` or `Partial<Entity>` instead of a patch type limited to updatable fields (`backend-architecture.md` → Typed in, typed out)
 - An ORM entity/model returned directly instead of a `responses/` DTO
-- A `limit` param with no enforced maximum; no request-body size limit, or one that checks only `Content-Length` (chunked bodies pass), or a FastAPI limit whose exception the app turns into a `400` or `500` instead of a `413`
+- A `limit` param with no enforced maximum; no request-body size limit, or one that checks only `Content-Length` (chunked bodies pass), or a limit whose error the app turns into a `400`, `422` or `500` instead of a `413`
 
 **API10 Unsafe consumption of APIs**
 - An adapter passing a third-party payload to `service.ts` without validating it
@@ -142,4 +142,5 @@ From `backend-go.md` and `backend-go-setup.md`.
 
 - sqlc: `pgtype.*`, `sql.Null*` or `any` in a repository signature.
 - Go/sqlc: generated code edited by hand or out of date with the migrations (`sqlc diff` fails); SQL built with `fmt.Sprintf` instead of parameters
+- `c.Bind…` instead of `c.ShouldBind…`: it writes a bare `400`, past the error mapper and the body limit
 - A package-level `var db *sql.DB`, config or logger instead of one passed down from `main.go`

@@ -94,7 +94,7 @@ references/                 one file per area; loaded only when the task needs i
 templates/tracking-plan.md  the tracking plan a project copies to docs/tracking-plan.md
 templates/worst-case-data.md values that break UI, copied into web and Flutter test fixtures
 scripts/                    check-refs.mjs, contrast.mjs (+ tests, and a test of the frontend 401 handler)
-tests/templates/            runs the backend stack files' request-log code, and FastAPI's update and login, on the newest versions
+tests/templates/            runs the backend stack files' request-log code, FastAPI's update and login, and Go's body limit, on the newest versions
 evals/                      behaviour cases and trigger queries
 docs/images/                the illustrations in this README
 ```

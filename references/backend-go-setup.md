@@ -18,7 +18,7 @@ rules are in `security-integrations.md`. An ordinary endpoint needs only `backen
 
 ```go
 // internal/gateway.go — registration order = execution order:
-// security headers → CORS → request context → recovery → auth → rate limit → idempotency → route
+// security headers → CORS → request context → recovery → error mapper → body limit → auth → rate limit → idempotency → route
 func NewGateway(deps Deps) *gin.Engine {
     r := gin.New()                               // not gin.Default()
     r.Use(middleware.SecurityHeaders(securityHeaders)) // first, so replies the others write carry them too (§4, A02)
@@ -26,6 +26,7 @@ func NewGateway(deps Deps) *gin.Engine {
     r.Use(middleware.RequestContext(deps.Log))   // request_id + http.request.completed
     r.Use(middleware.Recovery(deps.Log))         // panic → error.unhandled → 500 envelope
     r.Use(middleware.ErrorMapper())              // reads c.Errors once, renders the envelope
+    r.Use(middleware.BodyLimit(1<<20, deps.LargerBodies)) // inside ErrorMapper, which renders its 413 (§4, API4)
     v1 := r.Group("/api/v1")
     v1.Use(middleware.Auth(deps.Tokens), middleware.RateLimit(deps.Limiter))
     orders.Mount(v1, deps.Orders)                // each feature's route.go exposes Mount
@@ -33,7 +34,7 @@ func NewGateway(deps Deps) *gin.Engine {
 }
 ```
 
-The error-mapper middleware is the single place that does `errors.As(err, &domainErr)` → status + `{error: {code, message}}`, and logs unmapped errors as `error.unhandled` (log or throw, not both — `backend-logging.md` §1).
+The error-mapper middleware is the single place that does `errors.As(err, &domainErr)` → status + `{error: {code, message}}`, and logs unmapped errors as `error.unhandled` (log or throw, not both — `backend-logging.md` §1). It maps the **last** error in `c.Errors`: the body limit adds its own after the route's.
 
 ## 2. sqlc
 
@@ -225,7 +226,56 @@ func (h *Handler) receive(c *gin.Context) {
 
 ### API4 Body limit
 
+`http.MaxBytesReader` only makes the read fail. The route sees a bind error, and the reply becomes a `422` or a `500`. So the middleware refuses a too-large `Content-Length` before reading anything, notices when a chunked body (no `Content-Length`) passes the limit, and answers `413` either way.
+
+Routes that take files get their own limit through `larger`, a little above the file limit in `security-uploads-parsing.md` §3 because a multipart body is bigger than the file in it. Routes bind with `ShouldBind…`, never `Bind…`, which writes its own `400` before the middleware can answer.
+
 ```go
-// gateway.go — body limit for every route
-r.Use(func(c *gin.Context) { c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20); c.Next() })
+// internal/core/http/middleware/body_limit.go
+// `larger` maps a path prefix to its own limit; the longest matching prefix wins.
+func BodyLimit(maxBytes int64, larger map[string]int64) gin.HandlerFunc {
+    return func(c *gin.Context) {
+        limit, longest := maxBytes, 0
+        for prefix, n := range larger {
+            if len(prefix) > longest && strings.HasPrefix(c.Request.URL.Path, prefix) {
+                limit, longest = n, len(prefix)
+            }
+        }
+        if c.Request.ContentLength > limit {
+            _ = c.Error(core.PayloadTooLarge{})
+            c.Abort()
+            return
+        }
+        body := &limitedBody{ReadCloser: http.MaxBytesReader(c.Writer, c.Request.Body, limit)}
+        c.Request.Body = body
+        c.Next()
+        if body.exceeded && !c.Writer.Written() {
+            _ = c.Error(core.PayloadTooLarge{}) // the last error wins, whatever the route made of the failed read
+        }
+    }
+}
+
+// limitedBody remembers that the limit was passed.
+type limitedBody struct {
+    io.ReadCloser
+    exceeded bool
+}
+
+func (b *limitedBody) Read(p []byte) (int, error) {
+    n, err := b.ReadCloser.Read(p)
+    var tooLarge *http.MaxBytesError
+    if errors.As(err, &tooLarge) {
+        b.exceeded = true
+    }
+    return n, err
+}
+```
+
+```go
+// internal/core/errors.go — a DomainError, like every feature's own
+type PayloadTooLarge struct{}
+
+func (PayloadTooLarge) Error() string   { return "Request body too large." }
+func (PayloadTooLarge) StatusCode() int { return http.StatusRequestEntityTooLarge }
+func (PayloadTooLarge) Code() string    { return "payload_too_large" }
 ```

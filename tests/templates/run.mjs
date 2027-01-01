@@ -130,10 +130,13 @@ const stacks = {
     const imports = (...names) => `import (\n${names.map((n) => `\t"${n}"\n`).join('')})\n\n`;
     write('internal/core/logging/logging.go', block(doc, 'func New(cfg config.Config').replace('type ctxKey', `${imports('context', 'io', 'log/slog', 'strings', 'time', 'demo/internal/core/config')}type ctxKey`));
     write('internal/core/http/middleware/request_context.go', `package middleware\n\n${imports('log/slog', 'regexp', 'time', 'github.com/gin-gonic/gin', 'github.com/google/uuid', 'demo/internal/core/logging')}${block(doc, 'func RequestContext(')}`);
+    write('internal/core/errors.go', `package core\n\n${imports('net/http')}${block(doc, 'type PayloadTooLarge struct')}`);
+    write('internal/core/http/middleware/body_limit.go', `package middleware\n\n${imports('errors', 'io', 'net/http', 'strings', 'github.com/gin-gonic/gin', 'demo/internal/core')}${block(doc, 'func BodyLimit(')}`);
     run('go mod init demo');
     run('go get github.com/gin-gonic/gin@latest github.com/google/uuid@latest');
     run('go mod tidy');
     run('go vet ./...');
+    run('go test ./...', { show: true });
     return run('go run .');
   },
 };
