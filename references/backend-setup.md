@@ -3,8 +3,8 @@
 What a backend sets up once and every feature relies on. Load it for a new service, or to change
 `app/core/`, the gateway, a middleware or the database connection. An ordinary endpoint needs only
 `backend-architecture.md`. The code is in the stack's own setup file: `backend-fastapi-setup.md` (with
-`backend-fastapi-logging.md`), `backend-aspnet-setup.md` or `backend-go-setup.md`. Hono's is in
-`backend-hono.md`, under "Structure and gateway", "Logging" and "Security code".
+`backend-fastapi-logging.md`), `backend-hono-setup.md`, `backend-aspnet-setup.md` or
+`backend-go-setup.md`.
 
 ## Table of contents
 1. [Folders](#1-folders)

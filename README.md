@@ -74,7 +74,7 @@ SKILL.md                    always-apply rules + routing table (the entry point)
 global/CLAUDE.md            Environment Restrictions to copy into ~/.claude/CLAUDE.md
 references/                 one file per area; loaded only when the task needs it
   backend-*.md              rules: architecture, patterns, database, logging, Azure Functions
-  backend-setup.md          what a service sets up once: app/core, gateway, connections (code in -<stack>-setup; Hono's in its stack file)
+  backend-setup.md          what a service sets up once: app/core, gateway, connections (code in -<stack>-setup)
   backend-flags.md          what a backend review looks for; not loaded when writing code
   backend-<stack>.md        one per stack (fastapi, hono, aspnet, go): names, types, logging, security code
   frontend-*.md             data layer, styling, motion, tables and drag-and-drop, app shell, UX laws
@@ -197,7 +197,7 @@ The one point lost with the skill in the menu case is for animating the command 
 
 ## Contributing a convention
 
-1. Change the reference file that owns the topic, and add a **Flags** line if reviewers should catch the problem. For the shared backend files and every stack but Hono, that line goes in `backend-flags.md`, and the rule itself must be in the file that owns it.
+1. Change the reference file that owns the topic, and add a **Flags** line if reviewers should catch the problem. For the shared backend files and the four stacks, that line goes in `backend-flags.md`, and the rule itself must be in the file that owns it.
 2. Keep a file to what one kind of task needs. `check-refs.mjs` fails above 28,000 characters (13,000 for the body of `SKILL.md`): split the file by when each part is needed, and name the new file in `SKILL.md`.
 3. Add or update an eval case: copy a folder in `evals/`, change the prompt, and write one checkable statement per grader file.
 4. Run `node scripts/check-refs.mjs` and `node --test scripts/*.test.mjs`; both must pass. After changing a backend stack file's logging code, also run `node tests/templates/run.mjs <stack>`. Cite another file's section as `file.md` §N, with the full file name, never a shortened one.

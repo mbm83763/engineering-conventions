@@ -110,7 +110,7 @@ const stacks = {
   },
 
   hono() {
-    const doc = 'backend-hono.md';
+    const doc = 'backend-hono-setup.md';
     write('app/core/logging.ts', block(doc, 'AsyncLocalStorage'));
     write('app/core/http/middleware/request-context.middleware.ts', between(block(doc, 'export const requestContext'), '// app/core/http', '// app/gateway.ts'));
     run('npm install --ignore-scripts --no-audit --no-fund hono@latest pino@latest drizzle-orm@latest tsx@latest typescript@latest @types/node@latest');
