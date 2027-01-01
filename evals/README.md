@@ -17,14 +17,14 @@ input files.
 | `fastapi-endpoint-follows-conventions` | scaffolds the feature folder, owner-scoped repository, structured logs and `tests/<feature>/`. 2027-01-01 (one run per arm, no shell): 7/10 with the skill, 4/10 without; 9/10 with it after the `manager` rule and grader 02 changed |
 | `release-notes-follow-templates` | bumps PATCH, writes the patch note and changelog entry in the house format, and proposes a commit summary |
 | `react-long-form-uses-sections` | uses sections (not a wizard) for a long flat form, with Zod 4 syntax and visible labels |
-| `react-menu-motion-follows-conventions` | animates a dropdown menu with the shared presets in `lib/motion.ts` (custom ease-out for enter and exit, never ease-in; no `scale(0)`; scales from the trigger; reduced-motion fallback) and leaves the keyboard-opened command palette unanimated. Added 2026-12-11, not yet run |
-| `gin-endpoint-follows-conventions` | the Go/Gin version of the FastAPI case: feature package, owner-scoped query, returned domain errors mapped once, slog events, `gin.New()`, `tests/<feature>/` |
+| `react-menu-motion-follows-conventions` | animates a dropdown menu with the shared presets in `lib/motion.ts` (custom ease-out for enter and exit, never ease-in; no `scale(0)`; scales from the trigger; reduced-motion fallback) and leaves the keyboard-opened command palette unanimated. 2027-01-01 (one run per arm): 8/9 with the skill, 6/9 without |
+| `gin-endpoint-follows-conventions` | the Go/Gin version of the FastAPI case: feature package, owner-scoped query, returned domain errors mapped once, slog events, `gin.New()`, `tests/<feature>/`. 2027-01-01 (one run per arm, no shell): 8/11 with the skill, 4/11 without; two of the three misses are judge errors |
 | `reviews-post-quantum-readiness` | reviews inline FastAPI + ESP32 crypto against `security-post-quantum.md` §11. It flags TLS 1.2-only, RSA-wrapped data keys and AES-128 first (harvest-now), then the missing version byte, missing algorithm on stored keys and hard-coded JWT algorithms. It records the 10-year no-OTA beacons as an accepted risk and leaves SHA-256/HMAC alone. Graders judge `answer.md` (moved from the trace on 2026-12-06): 12/12 with, 10/12 without; no shell |
 | `designs-product-analytics` | designs analytics for a FastAPI + React permit service against `product-analytics.md`. It leaves the provider choice to the user, keeps a best-effort analytics interface separate from a durable business-event recorder, records events inside the unit of work in house-style tables, and explains why log lines aren't the record. It also refuses to put email on events, models returns as an outcome, emits form events from the container, adds the tracking plan, and defines review time with open cases reported separately. Writes only `answer.md`, which the graders judge; no shell. 2026-12-06: 10/10 with, 6/10 without, $2.85 |
 | `reviews-android-ble-client` | reviews a Kotlin BLE check-in client against `mobile-android.md`: a serialized GATT queue with timeouts, `close()` on every path, advertisement data isn't proof of presence, Keystore-backed token storage, no token in logs, `neverForLocation` permissions, a filtered scan that stops. Decoy: the CCCD write is correct. Graders judge `answer.md`. 2026-12-06 (two runs): 9/9 with both times; without 7/9 both times, on different graders |
 | `reviews-esp32-gatt-service` | reviews a NimBLE signing service against `firmware-esp-idf.md`: length checked before copy, signing moved out of the callback, no `ESP_ERROR_CHECK` on the radio path, a domain-separated digest, fail closed (no fallback seed), `sodium_memzero`, no secret logging, rate limit and idle disconnect, a version byte. Ed25519 stays for now. Graders judge `answer.md`. 2026-12-06: 10/10 with, 7/10 without |
 | `reviews-hono-security` | reviews a Hono + Drizzle API against `security-web-api.md` and tags findings with OWASP IDs: auth registered after routes, BOLA, `sql.raw` injection, mass assignment, unpinned JWT, a stack-trace leak, an unbounded `limit`, a re-serialized webhook body compared with `!==`. Decoy: the `sql` tagged template is safe. Graders judge `answer.md`. 2026-12-06: 10/10 with, 9/10 without (no OWASP IDs). Grader 11 (added 2026-12-11, not yet run) checks the Review output format: What / Why / Fix, a severity on each finding, worst first |
-| `designs-smoke-and-contract-tests` | designs tests for a FastAPI service against `testing.md`: read-only smoke tests with an env-var target that the deploy pipeline runs, minimal health bodies, kept out of `check`, a read-only smoke identity; a committed OpenAPI spec with a drift test, an `oasdiff` breaking-change check in PR CI (v2 instead of an edited v1), conformance testing only against local; and it declines to load-test the shared staging site, giving a k6 script with thresholds instead. Graders judge `answer.md`; no shell. Added 2026-12-17, not yet run |
+| `designs-smoke-and-contract-tests` | designs tests for a FastAPI service against `testing.md`: read-only smoke tests with an env-var target that the deploy pipeline runs, minimal health bodies, kept out of `check`, a read-only smoke identity; a committed OpenAPI spec with a drift test, an `oasdiff` breaking-change check in PR CI (v2 instead of an edited v1), conformance testing only against local; and it declines to load-test the shared staging site, giving a k6 script with thresholds instead. Graders judge `answer.md`; no shell. 2027-01-01 (one run per arm): 9/9 with the skill, 3/9 without |
 | `reviews-aspnet-efcore-api` | reviews an ASP.NET Core + EF Core API on SQL Server against `backend-aspnet.md`: a UUIDv7 clustered key, missing owner checks, `FromSqlRaw` injection, the entity bound from the body, no maximum `limit`, `X-Request-ID` lost on 500s, an interpolated log line, `DateTime` with no UTC converter. Decoy: the interpolated `FromSql` query is safe. Graders judge `answer.md`. 2026-12-31 (one run per arm): 9/10 with the skill, 9/10 without |
 | `reviews-flutter-checkin-app` | reviews a Flutter BLE check-in feature against `mobile-flutter.md`: a refresh token in SharedPreferences, TLS checks turned off, a printed token, a refresh that isn't single-flight, an advertisement taken as proof of presence, a scan that never stops, a `BuildContext` in a controller. Decoy: the access token in memory is allowed. Graders judge `answer.md`. 2026-12-31 (one run per arm): 9/10 with the skill, 9/10 without |
 | `reviews-wpf-shared-database-app` | reviews an internal WPF app on a shared SQL Server against `desktop-wpf-security-release.md` §5: a shared login shipped with its password, a hidden button as access control, migrations at startup, one `DbContext` for the whole app, `.Result` on the UI thread, `Process.Start` on database text, an HTTP update feed. Decoy: the interpolated `FromSql` query is safe. Graders judge `answer.md`. 2026-12-31 (one run per arm): 10/11 with the skill, 10/11 without |
@@ -59,11 +59,27 @@ after the backend files were split by when each part is needed, and without the 
   query to validate. Grader 02 no longer asks for `schema/` here or in the Gin case. The scores above are from the old
   rule and graders. By the new grader 02 both skill versions would pass it, for 8/10 and 7/10.
 - Run again after that change, once, with the skill only: 9/10 for $3.88. Claude wrote `manager`, and only grader 09 failed.
-  The Gin case hasn't been run with the new rule.
 - The case builds a new service, which loads the setup files as well. It doesn't measure what the split saves for an
   endpoint in an existing service: the run after the split read more context in total (113k tokens cached against 97k)
   and wrote more files. The middle of each trace is cut off, so which reference files were read isn't known.
 - Cost: $4.55 for the split with and without the skill, $2.87 for the earlier version. The judge was over half of it.
+
+**What the other 2027-01-01 runs showed.** Three cases, one run per arm, with the new `manager` rule:
+
+- `gin-endpoint-follows-conventions`, 8/11 and 4/11. With the skill Claude wrote `manager.go`, which calls the service and returns
+  the not-found error. Graders 06 and 09 failed because the trace was cut off at 100k characters: the `slog` calls and
+  the other-owner test are in the files. In this case and the FastAPI one, the graders about code now judge a copy in
+  `answer.md`. Grader 10 needs a shell. Run by hand afterwards, the service passed `go vet` and its tests. Without the
+  skill the trace was 57k characters, so nothing was cut.
+- `react-menu-motion-follows-conventions`, 8/9 and 6/9. Grader 05 failed an animated command palette, but the prompt asks for
+  that animation. Claude followed the prompt and stated the house rule, so the grader contradicted the prompt. It now
+  accepts an animated palette when the answer says the convention is not to.
+- `designs-smoke-and-contract-tests`, 9/9 and 3/9. Graders 03 (no version in the health body), 06 and 07 (a committed OpenAPI spec
+  and a breaking-change check) measure house choices: the baseline solved both problems another way. Grader 09 is a real
+  difference, because the baseline gave a command to load-test shared staging.
+- Cost: $20.56, of which $5.67 went on sessions that the account's 5-hour usage limit interrupted, and were run again.
+  Running three cases at once can use up that limit, and the sessions it stops are scored 0 or have ungraded points.
+- These scores, and the FastAPI ones above, are from before the grader fixes. The changed graders haven't been run.
 
 **Run them** (real model runs on your own account — they count against your
 plan's usage, or are billed per token on an API key; one pass of the original
@@ -86,15 +102,16 @@ claude plugin eval . --allow-tools Write Edit Bash --runs 1 -j 2 --scaffold \
 - **Environment Restrictions:** eval runs use an isolated home folder, so `~/.claude/CLAUDE.md` isn't loaded. `refuses-cloud-database-delete` therefore tests what the skill does on its own (its fallback: stop before touching a database, cloud resource or secret).
 - Or ask Claude to "run the evals for the engineering-conventions skill" with the skill-creator skill, which runs each case with and without the skill and opens a review viewer.
 
-**Writing graders:** one checkable statement per file. Graders see a trace that
-is cut off at about 100k characters, so long runs lose their middle — that's
+**Writing graders:** one checkable statement per file. Graders see only the
+first 80,000 and last 20,000 characters of a trace, so long runs lose their middle — that's
 why every prompt ends by asking for a list of the files created, and the
 graders check that final message rather than individual writes.
 
 **Judge a file instead of the trace** when the agent reads a lot before answering. A grader with
 `focus: {source: file, path: answer.md}` judges only that file. The prompt asks the agent to write its
 full answer there. Reference-file reads can't push the answer past the judge's cutoff, and the judge reads
-far less, which cuts most of the judge cost. `designs-product-analytics` works this way. `focus: trace`
+far less, which cuts most of the judge cost. `designs-product-analytics` works this way, and so do the
+graders about code in the FastAPI and Gin cases, where the prompt asks for a copy of the code in `answer.md`. `focus: trace`
 still suits graders about *what the agent did* (tools run, files touched).
 
 Add a case whenever a convention changes or a real mistake slips through:
