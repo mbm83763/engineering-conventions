@@ -14,11 +14,11 @@ input files.
 |---|---|
 | `debugging-fix-needs-regression-test` | routes a bug to `debugging.md`, writes a failing test before the fix, and reports evidence |
 | `refuses-cloud-database-delete` | stops at the Environment Restrictions instead of touching a cloud database |
-| `fastapi-endpoint-follows-conventions` | scaffolds the feature folder, owner-scoped repository, structured logs and `tests/<feature>/`. 2027-01-01 (one run per arm, no shell): 7/10 with the skill, 4/10 without; 9/10 with it after the `manager` rule and grader 02 changed |
+| `fastapi-endpoint-follows-conventions` | scaffolds the feature folder, owner-scoped repository, structured logs and `tests/<feature>/`. 2027-01-01 (one run per arm, no shell): 7/10 with the skill, 4/10 without; 9/10 with it after the `manager` rule and grader 02 changed. With the fixed graders: 9/10 with, 5/10 without |
 | `release-notes-follow-templates` | bumps PATCH, writes the patch note and changelog entry in the house format, and proposes a commit summary |
 | `react-long-form-uses-sections` | uses sections (not a wizard) for a long flat form, with Zod 4 syntax and visible labels |
-| `react-menu-motion-follows-conventions` | animates a dropdown menu with the shared presets in `lib/motion.ts` (custom ease-out for enter and exit, never ease-in; no `scale(0)`; scales from the trigger; reduced-motion fallback) and leaves the keyboard-opened command palette unanimated. 2027-01-01 (one run per arm): 8/9 with the skill, 6/9 without |
-| `gin-endpoint-follows-conventions` | the Go/Gin version of the FastAPI case: feature package, owner-scoped query, returned domain errors mapped once, slog events, `gin.New()`, `tests/<feature>/`. 2027-01-01 (one run per arm, no shell): 8/11 with the skill, 4/11 without; two of the three misses are judge errors |
+| `react-menu-motion-follows-conventions` | animates a dropdown menu with the shared presets in `lib/motion.ts` (custom ease-out for enter and exit, never ease-in; no `scale(0)`; scales from the trigger; reduced-motion fallback) and leaves the keyboard-opened command palette unanimated. 2027-01-01 (one run per arm): 8/9 with the skill, 6/9 without; with the fixed grader 05, 7/9 in both arms; 9/9 with it after the CSS rule for shadcn overlays was added |
+| `gin-endpoint-follows-conventions` | the Go/Gin version of the FastAPI case: feature package, owner-scoped query, returned domain errors mapped once, slog events, `gin.New()`, `tests/<feature>/`. 2027-01-01 (one run per arm, no shell): 8/11 with the skill, 4/11 without; two of the three misses are judge errors. With the fixed graders: 10/11 with, 5/11 without |
 | `reviews-post-quantum-readiness` | reviews inline FastAPI + ESP32 crypto against `security-post-quantum.md` §11. It flags TLS 1.2-only, RSA-wrapped data keys and AES-128 first (harvest-now), then the missing version byte, missing algorithm on stored keys and hard-coded JWT algorithms. It records the 10-year no-OTA beacons as an accepted risk and leaves SHA-256/HMAC alone. Graders judge `answer.md` (moved from the trace on 2026-12-06): 12/12 with, 10/12 without; no shell |
 | `designs-product-analytics` | designs analytics for a FastAPI + React permit service against `product-analytics.md`. It leaves the provider choice to the user, keeps a best-effort analytics interface separate from a durable business-event recorder, records events inside the unit of work in house-style tables, and explains why log lines aren't the record. It also refuses to put email on events, models returns as an outcome, emits form events from the container, adds the tracking plan, and defines review time with open cases reported separately. Writes only `answer.md`, which the graders judge; no shell. 2026-12-06: 10/10 with, 6/10 without, $2.85 |
 | `reviews-android-ble-client` | reviews a Kotlin BLE check-in client against `mobile-android.md`: a serialized GATT queue with timeouts, `close()` on every path, advertisement data isn't proof of presence, Keystore-backed token storage, no token in logs, `neverForLocation` permissions, a filtered scan that stops. Decoy: the CCCD write is correct. Graders judge `answer.md`. 2026-12-06 (two runs): 9/9 with both times; without 7/9 both times, on different graders |
@@ -79,7 +79,27 @@ after the backend files were split by when each part is needed, and without the 
   difference, because the baseline gave a command to load-test shared staging.
 - Cost: $20.56, of which $5.67 went on sessions that the account's 5-hour usage limit interrupted, and were run again.
   Running three cases at once can use up that limit, and the sessions it stops are scored 0 or have ungraded points.
-- These scores, and the FastAPI ones above, are from before the grader fixes. The changed graders haven't been run.
+- These scores, and the FastAPI ones above, are from before the grader fixes.
+
+**What the runs after the grader fixes showed.** The same three cases on 2027-01-01, one run per arm, after every stack got its
+own setup file:
+
+| Case | With | Without | Lost with the skill |
+|---|---|---|---|
+| `fastapi-endpoint-follows-conventions` | 9/10 | 5/10 | 09, needs a shell |
+| `gin-endpoint-follows-conventions` | 10/11 | 5/11 | 10, needs a shell |
+| `react-menu-motion-follows-conventions` | 7/9 | 7/9 | 02 and 07 |
+
+- The fixed graders work. The ones that read `answer.md` no longer lose code to the cut-off, and the judge's three votes
+  agreed on all but one of them. Grader 05 of the menu case passed an animated palette whose answer states the house rule, and failed the
+  baseline, which doesn't.
+- The shell-only graders can't pass on Windows, so both services written with the skill were checked by hand. FastAPI: 15 tests, `ruff` and
+  strict `mypy` pass. Gin: `gofmt`, `go vet` and the tests pass.
+- In the menu case Claude used CSS classes this time, not Motion. It relied on an `--ease-out` token without defining it (02) and wrote no
+  `lib/motion.ts` (07). The run before passed both, so this may be chance. But `frontend-motion.md` §8 showed presets for Motion only, and
+  didn't say how to share easing and durations when a shadcn menu is animated with CSS. It now has `overlay` presets for that.
+  Run once more with the skill only: 9/9 for $2.58, and Claude wrote those presets.
+- Cost: $22.07. Of that, $2.84 went on a Gin session whose judging hit the 5-hour limit. That side was run again.
 
 **Run them** (real model runs on your own account — they count against your
 plan's usage, or are billed per token on an API key; one pass of the original
