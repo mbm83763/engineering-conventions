@@ -3,7 +3,8 @@
 What a backend sets up once and every feature relies on. Load it for a new service, or to change
 `app/core/`, the gateway, a middleware or the database connection. An ordinary endpoint needs only
 `backend-architecture.md`. The code is in the stack's file under "Structure and gateway", "Logging" and
-"Security code"; for FastAPI it is in `backend-fastapi-setup.md` and `backend-fastapi-logging.md`.
+"Security code"; for FastAPI it is in `backend-fastapi-setup.md` and `backend-fastapi-logging.md`, and
+for Go in `backend-go-setup.md`.
 
 ## Table of contents
 1. [Folders](#1-folders)
