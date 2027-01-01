@@ -208,9 +208,19 @@ Three more cases were run the same day, with one run per arm:
 
 Much of the gap is house convention rather than broken work. For example, without the skill Claude guarded against a renamed field with a hand-written contract test instead of a committed OpenAPI spec. One difference matters more: it gave a command to load-test the shared staging site, and with the skill it explained why not.
 
-The one point lost with the skill in the menu case is for animating the command palette, which the prompt asks for. Claude did it and said the house rule is not to. That grader now accepts this, and the Gin and FastAPI graders about code now judge a file that can't be cut off. These scores are from before those fixes.
+The one point lost with the skill in the menu case is for animating the command palette, which the prompt asks for. Claude did it and said the house rule is not to. That grader now accepts this, and the Gin and FastAPI graders about code now judge a file that can't be cut off. These scores are from before those fixes; the table below is from after.
 
 † Two of the three points lost are judge errors: the trace was cut off before the log calls and the other-owner test, and both are in the code. The third needs a shell. Run by hand afterwards, the service passed `go vet` and all its tests.
+
+With the fixed graders, again with one run per arm:
+
+| Case                                    | With skill | Without |
+| --------------------------------------- | ---------- | ------- |
+| `fastapi-endpoint-follows-conventions`  | 9 / 10     | 5 / 10  |
+| `gin-endpoint-follows-conventions`      | 10 / 11    | 5 / 11  |
+| `react-menu-motion-follows-conventions` | 7 / 9      | 7 / 9   |
+
+In the first two cases, the only point lost with the skill is for running the tests, which needs a shell. Run by hand, both services passed all their tests. In the menu case the skill made no difference to the score this time: it lost points for not defining the shared easing and not writing shared presets, and the baseline for no presets and for not saying that a keyboard-opened palette shouldn't animate. The motion rules showed shared presets only for the Motion library, not for shadcn's CSS animations. With that added, one more run with the skill scored **9 / 9**.
 
 ## Contributing a convention
 
