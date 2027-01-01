@@ -94,7 +94,7 @@ references/                 one file per area; loaded only when the task needs i
 templates/tracking-plan.md  the tracking plan a project copies to docs/tracking-plan.md
 templates/worst-case-data.md values that break UI, copied into web and Flutter test fixtures
 scripts/                    check-refs.mjs, contrast.mjs (+ tests, and a test of the frontend 401 handler)
-tests/templates/            runs the backend stack files' request-log code, FastAPI's update and login, and Go's body limit, on the newest versions
+tests/templates/            runs the backend stack files' request-log code, FastAPI's update and login, and the Go and ASP.NET Core body limits, on the newest versions
 evals/                      behaviour cases and trigger queries
 docs/images/                the illustrations in this README
 ```
@@ -116,7 +116,7 @@ All are Node with no dependencies.
 
 Tests: `node --test scripts/*.test.mjs`.
 
-`node tests/templates/run.mjs <fastapi|functions|hono|aspnet|go>` copies the logging setup and request middleware out of a backend stack's files, runs them in a small app on the newest framework versions, and checks that every stack writes the same log lines. For FastAPI it also runs the update and login samples against an in-memory database. It downloads packages and writes only to `tests/templates/.build/`.
+`node tests/templates/run.mjs <fastapi|functions|hono|aspnet|go>` copies the logging setup and request middleware out of a backend stack's files, runs them in a small app on the newest framework versions, and checks that every stack writes the same log lines. For FastAPI it also runs the update and login samples against an in-memory database, and for Go and ASP.NET Core it tests the body limit. It downloads packages and writes only to `tests/templates/.build/`.
 
 The **Checks** workflow runs all of this on every pull request and every Monday.
 

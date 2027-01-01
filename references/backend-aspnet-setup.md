@@ -13,7 +13,7 @@ with `backend-setup.md`, which has the rules. An ordinary endpoint needs only `b
 
 ## 1. Pipeline
 
-**Registration order is execution order:** `app.Use...` calls run top to bottom; `UseCors` where the ASP.NET Core docs put it (after `UseRouting`, before `UseAuthentication`).
+**Registration order is execution order:** `app.Use...` calls run top to bottom; `UseCors` where the ASP.NET Core docs put it (after `UseRouting`, before `UseAuthentication`), and `BodyLimitMiddleware` (§4, API4) right after it.
 
 ## 2. Database
 
@@ -175,6 +175,59 @@ o.TokenValidationParameters = new TokenValidationParameters {
 
 ### API4 Body limit
 
+Kestrel's limit only makes the read fail. A controller or a raw read then answers `500`, and a controller that reads a form answers `400` or `422`, because Kestrel's error is an `IOException` and MVC turns those into validation errors. So the middleware refuses a too-large `Content-Length` before the route runs, and gives a body sent without one (chunked) an error that reaches the exception handler. Both answer `413`.
+
 ```csharp
+// Program.cs. Hosted in-process by IIS, set IISServerOptions.MaxRequestBodySize instead.
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 1_048_576);
+// app.UseRouting(); app.UseCors(); app.UseMiddleware<BodyLimitMiddleware>();
+// After UseRouting, which applies a route's own limit, and after UseCors, so a browser can read the 413.
 ```
+
+```csharp
+// app/Core/Http/Middleware/BodyLimitMiddleware.cs (AppException is the service's base exception)
+public sealed class PayloadTooLargeException() : AppException(413, "payload_too_large", "Request body too large.");
+
+public sealed class BodyLimitMiddleware(RequestDelegate next)
+{
+    public async Task InvokeAsync(HttpContext context)
+    {
+        var body = new LimitedBody(context.Request.Body);
+        var limit = context.Features.Get<IHttpMaxRequestBodySizeFeature>()?.MaxRequestBodySize;
+        if (context.Request.ContentLength > limit)
+        {
+            _ = await body.ReadAsync(Memory<byte>.Empty);   // Kestrel refuses here, and tells the client that the connection closes
+            throw new PayloadTooLargeException();           // for a server that doesn't
+        }
+        if (context.Request.ContentLength is null) context.Request.Body = body;
+        await next(context);
+    }
+
+    // Passes reads through, and replaces Kestrel's "too large" error with ours.
+    private sealed class LimitedBody(Stream inner) : Stream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            try { return await inner.ReadAsync(buffer, ct); }
+            catch (BadHttpRequestException e) when (e.StatusCode == 413) { throw new PayloadTooLargeException(); }
+        }
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
+            ReadAsync(buffer.AsMemory(offset, count), ct).AsTask();
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();   // async only, as in Kestrel
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() { }
+    }
+}
+```
+
+Routes that take files get their own limit, a little above the file limit in `security-uploads-parsing.md` §3 because a multipart body is bigger than the file in it: `[RequestSizeLimit(bytes)]` on a controller action, `.WithMetadata(new RequestSizeLimitAttribute(bytes))` on a minimal route.
+
+Over HTTP/1.1, Kestrel closes the connection after refusing a body, so a client that is still sending a large one may see a reset instead of the `413`. The refusal is logged either way.

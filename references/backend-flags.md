@@ -152,3 +152,5 @@ From `backend-aspnet.md` and `backend-aspnet-setup.md`.
 
 - EF Core: `DateTime` with no UTC converter.
 - ASP.NET Core `X-Request-ID` set directly on the response instead of in `Response.OnStarting` (missing from every 500)
+- `[DisableRequestSizeLimit]` on a route instead of `[RequestSizeLimit]` with a number
+- `BodyLimitMiddleware` before `UseRouting`: a route's own larger limit isn't applied yet
