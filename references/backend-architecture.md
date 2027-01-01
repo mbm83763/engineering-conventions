@@ -24,10 +24,19 @@ layout, are in `backend-patterns.md`.
 The structure and patterns below are a **superset**. A simple CRUD feature
 should NOT grow all of these files. Only add a pattern-shaped folder once
 its trigger condition is actually met — an empty `strategies/` folder with
-one class in it is worse than no folder at all. When in doubt, start with
-the eight core files only (`route`, `model`, `repository`, `service`,
-`manager`, `exceptions/`, `responses/`, `schema/`) and add the rest
-incrementally as the feature's real complexity demands it.
+one class in it is worse than no folder at all.
+
+**Every feature has these seven, even with a single read endpoint:** `route`,
+`manager`, `service`, `repository`, `model`, `exceptions/` and `responses/`.
+Don't fold `manager` into the route or the service: its guard is where a
+resource that is missing, or someone else's, becomes a `404`. Only a feature
+that stores nothing leaves out `repository` and `model`.
+
+**`schema/` comes with the first input beyond an id in the path:** a body,
+query parameters, filters. An id alone doesn't need one, because the route
+parses it to its type (API item 11).
+
+Add the rest as the feature's real complexity demands it.
 
 **Trigger conditions** (add the folder only when true):
 - `adapters/` → the feature talks to an external API/SDK
@@ -55,7 +64,7 @@ app/api/v1/<feature_name>/           # version prefix — see "Version Your API"
 ├── responses/
 │   └── <response_name>.ts           # wrapped in the shared {data, meta, error} envelope
 ├── schema/
-│   └── <schema_name>.ts             # includes pagination/filter/sort query schemas
+│   └── <schema_name>.ts             # once there's a body or query to validate; includes pagination/filter/sort
 ├── adapters/                        # optional — Adapter
 │   └── <provider_name>.adapter.ts
 ├── strategies/                      # optional — Strategy
@@ -164,12 +173,13 @@ file. Load the one for the project's backend, never all four.
 * **manager.ts** → guard checks. Guards are a **Chain of Responsibility**: an
   ordered list of guard handlers, each either passes the request on or
   rejects it. Adding a new guard means adding a handler, not editing a giant
-  `if` block. This is the one thing `manager.ts` always does — even a
-  resource with no lifecycle states still has guards (auth scope,
-  idempotency key, input invariants).
+  `if` block. It calls `service.ts`, never the repository. Every feature has
+  one: even a single read has the scope and ownership guard, where "nothing
+  found" from the service becomes the feature's not-found exception. Writes
+  add the idempotency key and input invariants.
 * **exceptions/** → one file per custom exception, all inheriting a common base exception so they're substitutable for it (Liskov). If which exception gets thrown depends on runtime conditions (e.g. mapping DB error codes to exception classes), that mapping is a **Factory Method**.
 * **responses/** → one file per response DTO. When a response is assembled from several optional pieces, use a **Builder** instead of a constructor with a dozen optional args.
-* **schema/** → one file per input validation schema (Zod / Valibot / Pydantic).
+* **schema/** → one file per input validation schema (Zod / Valibot / Pydantic), from the first body or query on.
 * **Optional folders** (`state-machine.ts`, `adapters/`, `strategies/`, `factories/`, `events/`, `commands/`, `builders/`) → what goes in each is in `backend-patterns.md`. Load it once a trigger condition above is met.
 
 ## Transactions & unit of work
@@ -204,7 +214,7 @@ Apply these on top of the folder structure above. Most are either a naming/schem
 8. **Rate Limit & Throttle** → gateway middleware, before a request reaches a feature's `route.ts` (`backend-setup.md` §2).
 9. **Authenticate Properly** → gateway middleware validates the credential and attaches the resolved identity + scopes to the request for `manager.ts` to check (`backend-setup.md` §2).
 10. **Cache with ETags** → gateway middleware, computed from the response body (`backend-setup.md` §2).
-11. **Validate Every Request** → `schema/` — every route validates its input before `manager.ts` or `service.ts` ever runs, and rejects malformed input with a schema-shaped error via the same envelope from item 6. **Declare simple limits (length, range, format, array size) on the schema itself**, so they reach the OpenAPI spec and the form schemas generated from it (`testing.md` §4): Pydantic `Field(max_length=80)`, the Zod schema in `@hono/zod-openapi`, .NET Data Annotations (`[MaxLength(80)]`; minimal APIs enforce them only after `AddValidation()`, which answers with its own `400`, so map that to the item 6 envelope), or by hand in the Gin spec. A Pydantic `@field_validator` or a FluentValidation rule doesn't appear in the spec, so keep those for rules the schema can't express.
+11. **Validate Every Request** → `schema/` — every route validates its input before `manager.ts` or `service.ts` ever runs, and rejects malformed input with a schema-shaped error via the same envelope from item 6. An id in the path needs no schema file, but the route still parses it to its type (`UUID`) before passing it on. **Declare simple limits (length, range, format, array size) on the schema itself**, so they reach the OpenAPI spec and the form schemas generated from it (`testing.md` §4): Pydantic `Field(max_length=80)`, the Zod schema in `@hono/zod-openapi`, .NET Data Annotations (`[MaxLength(80)]`; minimal APIs enforce them only after `AddValidation()`, which answers with its own `400`, so map that to the item 6 envelope), or by hand in the Gin spec. A Pydantic `@field_validator` or a FluentValidation rule doesn't appear in the spec, so keep those for rules the schema can't express.
 12. **Stay Backward-Compatible** → within a version (`v1`), `responses/` only ever gains new optional fields — never renames or removes one a client might depend on. A field removal or shape change is what forces item 2 (a new version), not an edit to `v1`.
 13. **Front APIs with a Gateway** → `app/gateway.ts` runs the shared middleware chain. Every feature's `route.ts` mounts behind it; none of them reimplement these concerns (`backend-setup.md` §2).
 14. **Use Webhooks for Events** → `events/<event_name>.subscriber.ts` (**Observer**) — instead of clients polling, a subscriber pushes the event payload to a registered webhook URL when `service.ts` emits it. Same folder, same pattern already used for internal side effects.
@@ -215,7 +225,7 @@ Apply these on top of the folder structure above. Most are either a naming/schem
 19. **Sanitize Beyond Shape Validation** → `schema/` (item 11) validates *shape and type*; it does not by itself prevent injection or stored XSS. Free-text fields that get rendered elsewhere or interpolated into queries still need explicit escaping/sanitization at the point of output or query construction — call this out in `service.ts`, don't assume schema validation covers it.
 20. **Never Log or Return Secrets** → `app/core/secrets.ts` is the only place secrets are loaded from, and the error mapper and the log setup scrub them (`backend-setup.md` §2). What each layer logs is in `backend-logging.md`.
 
-> Items 9, 11, 17–20 are the security baseline of this list. The full OWASP mapping, with unsafe/safe code and review flags, starts at `security-owasp.md`, which routes to `security-web-api.md` (Top 10:2025 + API Top 10) and the other security files. Load them for any endpoint that crosses a trust boundary.
+> Items 9, 11, 17–20 are the security baseline of this list. The full OWASP mapping (Top 10:2025 + API Top 10) is in `security-web-api.md`. Load it for any endpoint that crosses a trust boundary.
 
 ### Baseline vs. shared vs. opt-in
 

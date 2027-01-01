@@ -228,9 +228,17 @@ orders.GET("/:id", middleware.RequireScope("orders:read"), func(c *gin.Context) 
     c.JSON(http.StatusOK, envelope.Of(responses.FromOrder(order)))
 })
 
+// repository.go — no row is a nil order, not an error
+row, err := r.q.GetOwnedOrder(ctx, sqlc.GetOwnedOrderParams{PublicID: id, OwnerID: ownerID})
+if errors.Is(err, pgx.ErrNoRows) { return nil, nil } // sql.ErrNoRows with database/sql
+if err != nil { return nil, fmt.Errorf("get owned order: %w", err) }
+return toOrder(row)
+
 // manager.go — "not yours" and "doesn't exist" are the same error
-order, err := m.repo.GetOwnedOrder(ctx, sqlc.GetOwnedOrderParams{PublicID: id, OwnerID: caller.ID})
-if errors.Is(err, pgx.ErrNoRows) { return nil, exceptions.OrderNotFound{} } // sql.ErrNoRows with database/sql
+order, err := m.service.Get(ctx, id, caller.ID)     // service.Get returns the repository's GetOwned
+if err != nil { return nil, err }
+if order == nil { return nil, exceptions.OrderNotFound{} }
+return order, nil
 ```
 
 ### A01 SSRF
