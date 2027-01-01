@@ -5,7 +5,8 @@ Functions app** (Python v2 programming model, HTTP triggers) instead of
 FastAPI. The feature folder, layers, patterns, envelope, error mapper and
 tests from `backend-architecture.md` stay exactly the same; this file covers
 only what the Functions host changes. The Python code it shares with FastAPI
-(database types, logging, security samples) is in `backend-fastapi.md`; logging
+(database types, logging, security samples) is in `backend-fastapi.md` and, for what
+is set up once, `backend-fastapi-setup.md` §2–3; logging
 on Functions is in `backend-fastapi-logging.md` §3 ("Python on Azure Functions").
 
 ## Table of contents

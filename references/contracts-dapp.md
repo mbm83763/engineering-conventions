@@ -14,7 +14,7 @@ a wallet or calls a contract. The contracts themselves are in `contracts-solidit
 ## 8. Backend: reading the chain, indexing and wallet login
 
 **The chain is an external system** behind an adapter, like any other
-integration (`backend-architecture.md`; `security-web-api.md` API10):
+integration (`backend-architecture.md`; `security-integrations.md` API10):
 - One `ChainClient` adapter per chain in `app/core/chain/` (viem `createPublicClient` in Hono; the stack's own client elsewhere), with explicit timeouts and retries, and the RPC URL from settings. RPC providers are unreliable: support a fallback URL.
 - **Never trust a client-reported transaction.** When the frontend says "I paid", the backend fetches the receipt from its own RPC, checks `status`, the contract address, the decoded event and its arguments, and the confirmation depth before acting.
 - **Finality before money moves:** act on the `finalized` (or `safe`) block tag, or a per-chain confirmation count recorded in config. A pending or recently mined transaction can still disappear in a reorg.

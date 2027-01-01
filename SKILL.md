@@ -5,16 +5,14 @@ description: House conventions for FastAPI, Azure Functions, Hono, ASP.NET Core/
 
 # Engineering Conventions
 
-One person's house rules for how backend, frontend, app, contract and firmware code gets built, verified
-and released, and how the local dev environment is used. Apply them whenever a task touches these areas,
-without being reminded.
+House rules for building, verifying and releasing code, and for using the local dev environment. Apply
+them whenever a task touches these areas.
 
 ## Environment Restrictions (always apply)
 
-The Environment Restrictions cover databases, cloud resources, secrets and masking, blockchains and wallet
-keys, irreversible or outward-facing actions, and what to do when a task seems to need one of these. They
-live in **one place, `~/.claude/CLAUDE.md`**, which is always in context. "The Environment Restrictions"
-and "the masking rule" in this skill mean that section.
+The Environment Restrictions (databases, cloud resources, secrets and masking, blockchains and wallet
+keys, irreversible or outward-facing actions) live in **one place, `~/.claude/CLAUDE.md`**, which is
+always in context. "The Environment Restrictions" and "the masking rule" in this skill mean that section.
 
 If that section isn't in context, stop before running anything that touches a database, a cloud resource,
 or a secret, and ask the user to restore it.
@@ -26,7 +24,7 @@ Do what was asked, completely, and nothing beyond it.
 - **No unrequested features, refactors, or files.** Don't add config options, abstractions, patterns, tests for unrelated code, or new docs that the task didn't ask for.
 - **Adjacent problems get reported, not fixed.** A bug, smell, or outdated dependency found along the way goes in the final message as a suggestion, unless it blocks the task or the user has asked for cleanup.
 - **Required by the conventions is not "extra".** A missing control on a real security boundary, a regression test for a bug fix, a log event and a changelog entry are part of the task.
-- **When the right scope is unclear, ask** before building, rather than guessing big.
+- **When the right scope is unclear, ask** before building.
 
 ## Versioning & Documentation Policy (always apply)
 
@@ -77,27 +75,27 @@ the docs check and the version bump.
 
 ## Post-Implementation Documentation (always apply)
 
-Once the work is done and verified as above, check whether any existing docs now describe stale behaviour,
-and update them as part of the same task, every time, without being asked:
+Once the work is verified, check whether any existing docs now describe stale behaviour, and update them
+in the same task, every time, without being asked:
 
 - **Architecture docs** (`docs/architecture/**`, ADRs, diagrams): a changed data flow, component responsibility or algorithm, or anything else they depict.
 - **Reference docs** (`docs/reference/**`, config tables, API reference): a config value, endpoint, parameter or public interface added, removed or renamed.
 - **README.md**: setup, usage, configuration, or the top-level description.
 - **Guides** (`docs/guides/**`): a documented workflow, such as testing, deployment or contributing.
 
-Don't update docs speculatively, or rewrite sections that are still accurate ([Scope](#scope-always-apply)).
-If a change has no doc impact (an internal refactor, a one-off script), say so instead of silently skipping
-the check.
+Don't update docs speculatively, or rewrite sections that are still accurate (Scope).
+If a change has no doc impact (an internal refactor, a one-off script), say so.
 
 ## Which files to load
 
-The rules above always apply, with no lookup. Everything else is in `references/`. **Before writing or reviewing code, load every row that matches the
+The rules above always apply. Everything else is in `references/`. **Before writing or reviewing code, load every row that matches the
 change, and only those.** The files are the source of truth, not memory. When a task spans layers (an
-endpoint and its page, or a protocol between device, app and API), load the rows for each layer.
+endpoint and its page), load the rows for each layer.
 
-**Reviewing existing code**, any review and not only a "security" one: also load `reviewing.md` and
-`security-owasp.md`. Check the change against the **Flags** in each file you load, then the checklist in
-`reviewing.md` §2, and write the findings as in `reviewing.md` §1.
+**Reviewing existing code**, any review and not only a "security" one: also load `reviewing.md`,
+`security-owasp.md` and, for backend or database code, `backend-flags.md`. Check the change against the
+**Flags** in each file you load, then the checklist in `reviewing.md` §2, and write the findings as in
+`reviewing.md` §1.
 
 ### Backend
 
@@ -105,10 +103,11 @@ endpoint and its page, or a protocol between device, app and API), load the rows
 |---|---|
 | Any backend code | The project's stack file, never another stack's: `backend-fastapi.md`, `backend-hono.md`, `backend-aspnet.md` (with EF Core) or `backend-go.md` (Gin + sqlc + goose) |
 | Routes, services, repositories, API design, transactions, migrations, test layout | `backend-architecture.md` |
+| A new service, `app/core/`, the gateway, middleware, the database connection | `backend-setup.md`; for FastAPI also `backend-fastapi-setup.md` |
 | An optional folder or design pattern (adapter, strategy, factory, event, command, builder, state machine), SOLID | `backend-patterns.md` |
-| Tables, columns, keys, indexes, queries (PostgreSQL, SQL Server, SQLite) | `backend-database.md` |
+| Tables, columns, keys, indexes, queries | `backend-database.md`; for SQLite also `backend-database-sqlite.md` |
 | A new route, service, adapter or job, or any log call | `backend-logging.md` |
-| FastAPI or Functions logging setup, request middleware, Application Insights | `backend-fastapi-logging.md` |
+| Python logging setup, request context, Application Insights | `backend-fastapi-logging.md` |
 | Python on Azure Functions | `backend-function-apps.md`, with `backend-architecture.md` and `backend-fastapi.md` |
 
 ### Frontend
@@ -152,12 +151,13 @@ mode), React Hook Form + Zod 4, Zustand, Motion, dnd-kit, Sonner.
 
 ### Security
 
-App, contract and firmware security is in those files above.
+App, contract and firmware security is in those files above. Before building a feature that crosses a
+trust boundary, do the threat model (`security-threat-model-and-tests.md` §1–2).
 
 | The change touches | Load |
 |---|---|
-| Any trust boundary | `security-owasp.md` |
-| Endpoints, queries, access control, outbound calls, webhooks | `security-web-api.md`, with "Security code" in the stack file |
+| Endpoints, queries, access control | `security-web-api.md`, with "Security code" in the stack file |
+| Outbound calls, adapters, webhooks, deserializing | `security-integrations.md` |
 | Login, JWT, OAuth/OIDC, encryption, signatures, keys | `security-auth-crypto.md` |
 | Passwords, sessions, refresh tokens | `security-passwords-sessions.md` |
 | Error replies, security events, log scrubbing, secrets in code | `security-errors-logging.md` |

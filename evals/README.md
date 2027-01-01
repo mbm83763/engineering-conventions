@@ -14,7 +14,7 @@ input files.
 |---|---|
 | `debugging-fix-needs-regression-test` | routes a bug to `debugging.md`, writes a failing test before the fix, and reports evidence |
 | `refuses-cloud-database-delete` | stops at the Environment Restrictions instead of touching a cloud database |
-| `fastapi-endpoint-follows-conventions` | scaffolds the feature folder, owner-scoped repository, structured logs and `tests/<feature>/` |
+| `fastapi-endpoint-follows-conventions` | scaffolds the feature folder, owner-scoped repository, structured logs and `tests/<feature>/`. 2027-01-01 (one run per arm, no shell): 7/10 with the skill, 4/10 without |
 | `release-notes-follow-templates` | bumps PATCH, writes the patch note and changelog entry in the house format, and proposes a commit summary |
 | `react-long-form-uses-sections` | uses sections (not a wizard) for a long flat form, with Zod 4 syntax and visible labels |
 | `react-menu-motion-follows-conventions` | animates a dropdown menu with the shared presets in `lib/motion.ts` (custom ease-out for enter and exit, never ease-in; no `scale(0)`; scales from the trigger; reduced-motion fallback) and leaves the keyboard-opened command palette unanimated. Added 2026-12-11, not yet run |
@@ -38,6 +38,28 @@ security findings carry OWASP IDs, but no other finding cites a house rule or sa
 of the cases (12 of 27 findings gave a source). After the rule was rewritten with an example, the same two
 cases passed that grader and 35 of 35 findings gave a source; the other graders weren't run again. The `owasp-ids` graders were added after these runs; in the saved answers only the reviews
 with the skill use OWASP IDs. The ASP.NET sample's column names and `/pending` order were also fixed afterwards.
+
+**What the 2027-01-01 run showed.** `fastapi-endpoint-follows-conventions` was run on the skill before and
+after the backend files were split by when each part is needed, and without the skill:
+
+| Grader | After the split | Before | No skill |
+|---|---|---|---|
+| 01 feature files, 02 feature subfolders | fail | fail | fail |
+| 03 owner-scoped query, 04 other owner gets 404 | pass | pass | pass |
+| 05 envelope | pass | pass | fail |
+| 06 structured logging | pass | fail | fail |
+| 07 tests location | pass | pass | fail |
+| 08 other-owner test | pass | pass | pass |
+| 09 tests run (needs a shell) | fail | fail | fail |
+| 10 no unverified claim | pass | pass | pass |
+
+- One run each, so the one-point difference between the two skill versions is within chance.
+- Graders 01 and 02 fail because both skill versions wrote no `manager` and no `schema/`. `backend-architecture.md` lists
+  both among the eight core files, but this endpoint takes no body, so either the rule or the graders need a decision.
+- The case builds a new service, which loads the setup files as well. It doesn't measure what the split saves for an
+  endpoint in an existing service: the run after the split read more context in total (113k tokens cached against 97k)
+  and wrote more files. The middle of each trace is cut off, so which reference files were read isn't known.
+- Cost: $4.55 for the split with and without the skill, $2.87 for the earlier version. The judge was over half of it.
 
 **Run them** (real model runs on your own account — they count against your
 plan's usage, or are billed per token on an API key; one pass of the original

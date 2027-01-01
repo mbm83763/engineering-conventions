@@ -193,7 +193,7 @@ log.Warn("payments.call.retry", "provider", "stripe", "attempt", attempt, "statu
 
 - **Don't:** `log.Info(fmt.Sprintf("captured %s", id))`, `fmt.Println`, or the stdlib `log` package. `go vet`'s `slog` analyzer catches mismatched key/value pairs — keep it on.
 - Errors are logged once, in the error-mapper/recovery middleware: `log.Error("error.unhandled", "error_type", fmt.Sprintf("%T", err), "err", err)`. Domain errors that map to 4xx are not logged as errors. For a driver error, found with `errors.As`, log `pgconn.PgError.Code` or `mssql.Error.Number` instead of `err`: SQL Server's message repeats the duplicate value, and PostgreSQL's can quote a value it couldn't parse.
-- The error mapper and Recovery also call `c.Set(middleware.ErrorReasonKey, reason)` with the value from `backend-logging.md` §4: the `error.code`, or for a 422 the field paths and error types. `r.NoRoute` reports its 404 through `c.Error` like any other, so it gets one too.
+- The error mapper and Recovery also call `c.Set(middleware.ErrorReasonKey, reason)` with the value from `backend-setup.md` §3: the `error.code`, or for a 422 the field paths and error types. `r.NoRoute` reports its 404 through `c.Error` like any other, so it gets one too.
 - Use `gin.New()` (not `gin.Default()`) so Gin's own text logger never writes request lines; set `gin.SetMode(gin.ReleaseMode)` outside local.
 - sqlc/`database/sql` have no SQL logger by default; if you add one for local debugging, it's DEBUG only and never logs argument values outside local.
 
@@ -210,7 +210,7 @@ if strings.Contains(buf.String(), "hunter2") { t.Error("password not scrubbed") 
 
 ## 4. Security code
 
-The rules and Flags for each ID are in `security-web-api.md`.
+The rules for each ID are in `security-web-api.md`, and the Flags in `backend-flags.md` §4.
 
 ### A01 Broken access control
 

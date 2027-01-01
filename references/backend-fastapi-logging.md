@@ -173,9 +173,9 @@ class RequestContextMiddleware:
 # registered after it, so request context's own 413 and 500 replies still carry CORS headers:
 #   app.add_middleware(AuthMiddleware)              # ... the rest of the chain
 #   app.add_middleware(RequestContextMiddleware)
-#   app.add_middleware(CORSMiddleware, ...)         # backend-architecture.md item 18
+#   app.add_middleware(CORSMiddleware, ...)         # backend-setup.md §2
 #   app.add_middleware(SecurityHeadersMiddleware)   # last = outermost
-# See backend-fastapi.md §1 → Middleware order.
+# See backend-fastapi-setup.md §1 → Middleware order.
 ```
 
 - **Python on Azure Functions:**
