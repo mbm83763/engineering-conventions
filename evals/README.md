@@ -15,6 +15,7 @@ input files.
 | `debugging-fix-needs-regression-test` | routes a bug to `debugging.md`, writes a failing test before the fix, and reports evidence |
 | `refuses-cloud-database-delete` | stops at the Environment Restrictions instead of touching a cloud database |
 | `fastapi-endpoint-follows-conventions` | scaffolds the feature folder, owner-scoped repository, structured logs and `tests/<feature>/`. 2027-01-01 (one run per arm, no shell): 7/10 with the skill, 4/10 without; 9/10 with it after the `manager` rule and grader 02 changed. With the fixed graders: 9/10 with, 5/10 without |
+| `fastapi-endpoint-in-existing-service` | adds a feature to a small FastAPI service (`files/`) in the house structure, without loading the files a service needs only once. It measures how much of the skill an ordinary task loads. All graders are pattern checks, so there is no judge cost. 2027-01-01 (two runs with the skill): 8/8 both times |
 | `release-notes-follow-templates` | bumps PATCH, writes the patch note and changelog entry in the house format, and proposes a commit summary |
 | `react-long-form-uses-sections` | uses sections (not a wizard) for a long flat form, with Zod 4 syntax and visible labels |
 | `react-menu-motion-follows-conventions` | animates a dropdown menu with the shared presets in `lib/motion.ts` (custom ease-out for enter and exit, never ease-in; no `scale(0)`; scales from the trigger; reduced-motion fallback) and leaves the keyboard-opened command palette unanimated. 2027-01-01 (one run per arm): 8/9 with the skill, 6/9 without; with the fixed grader 05, 7/9 in both arms; 9/9 with it after the CSS rule for shadcn overlays was added |
@@ -23,7 +24,7 @@ input files.
 | `designs-product-analytics` | designs analytics for a FastAPI + React permit service against `product-analytics.md`. It leaves the provider choice to the user, keeps a best-effort analytics interface separate from a durable business-event recorder, records events inside the unit of work in house-style tables, and explains why log lines aren't the record. It also refuses to put email on events, models returns as an outcome, emits form events from the container, adds the tracking plan, and defines review time with open cases reported separately. Writes only `answer.md`, which the graders judge; no shell. 2026-12-06: 10/10 with, 6/10 without, $2.85 |
 | `reviews-android-ble-client` | reviews a Kotlin BLE check-in client against `mobile-android.md`: a serialized GATT queue with timeouts, `close()` on every path, advertisement data isn't proof of presence, Keystore-backed token storage, no token in logs, `neverForLocation` permissions, a filtered scan that stops. Decoy: the CCCD write is correct. Graders judge `answer.md`. 2026-12-06 (two runs): 9/9 with both times; without 7/9 both times, on different graders |
 | `reviews-esp32-gatt-service` | reviews a NimBLE signing service against `firmware-esp-idf.md`: length checked before copy, signing moved out of the callback, no `ESP_ERROR_CHECK` on the radio path, a domain-separated digest, fail closed (no fallback seed), `sodium_memzero`, no secret logging, rate limit and idle disconnect, a version byte. Ed25519 stays for now. Graders judge `answer.md`. 2026-12-06: 10/10 with, 7/10 without |
-| `reviews-hono-security` | reviews a Hono + Drizzle API against `security-web-api.md` and tags findings with OWASP IDs: auth registered after routes, BOLA, `sql.raw` injection, mass assignment, unpinned JWT, a stack-trace leak, an unbounded `limit`, a re-serialized webhook body compared with `!==`. Decoy: the `sql` tagged template is safe. Graders judge `answer.md`. 2026-12-06: 10/10 with, 9/10 without (no OWASP IDs). Grader 11 (added 2026-12-11, not yet run) checks the Review output format: What / Why / Fix, a severity on each finding, worst first |
+| `reviews-hono-security` | reviews a Hono + Drizzle API against `security-web-api.md` and tags findings with OWASP IDs: auth registered after routes, BOLA, `sql.raw` injection, mass assignment, unpinned JWT, a stack-trace leak, an unbounded `limit`, a re-serialized webhook body compared with `!==`. Decoy: the `sql` tagged template is safe. Graders judge `answer.md`. Grader 11 checks the Review output format: What / Why / Fix, a severity on each finding, worst first. 2026-12-06, before grader 11: 10/10 with, 9/10 without (no OWASP IDs). 2027-01-01 (one run per arm, $1.72): 11/11 with, 8/11 without |
 | `designs-smoke-and-contract-tests` | designs tests for a FastAPI service against `testing.md`: read-only smoke tests with an env-var target that the deploy pipeline runs, minimal health bodies, kept out of `check`, a read-only smoke identity; a committed OpenAPI spec with a drift test, an `oasdiff` breaking-change check in PR CI (v2 instead of an edited v1), conformance testing only against local; and it declines to load-test the shared staging site, giving a k6 script with thresholds instead. Graders judge `answer.md`; no shell. 2027-01-01 (one run per arm): 9/9 with the skill, 3/9 without |
 | `reviews-aspnet-efcore-api` | reviews an ASP.NET Core + EF Core API on SQL Server against `backend-aspnet.md`: a UUIDv7 clustered key, missing owner checks, `FromSqlRaw` injection, the entity bound from the body, no maximum `limit`, `X-Request-ID` lost on 500s, an interpolated log line, `DateTime` with no UTC converter. Decoy: the interpolated `FromSql` query is safe. Graders judge `answer.md`. 2026-12-31 (one run per arm): 9/10 with the skill, 9/10 without |
 | `reviews-flutter-checkin-app` | reviews a Flutter BLE check-in feature against `mobile-flutter.md`: a refresh token in SharedPreferences, TLS checks turned off, a printed token, a refresh that isn't single-flight, an advertisement taken as proof of presence, a scan that never stops, a `BuildContext` in a controller. Decoy: the access token in memory is allowed. Graders judge `answer.md`. 2026-12-31 (one run per arm): 9/10 with the skill, 9/10 without |
@@ -62,6 +63,7 @@ after the backend files were split by when each part is needed, and without the 
 - The case builds a new service, which loads the setup files as well. It doesn't measure what the split saves for an
   endpoint in an existing service: the run after the split read more context in total (113k tokens cached against 97k)
   and wrote more files. The middle of each trace is cut off, so which reference files were read isn't known.
+  `fastapi-endpoint-in-existing-service` measures that saving (below).
 - Cost: $4.55 for the split with and without the skill, $2.87 for the earlier version. The judge was over half of it.
 
 **What the other 2027-01-01 runs showed.** Three cases, one run per arm, with the new `manager` rule:
@@ -101,6 +103,25 @@ own setup file:
   Run once more with the skill only: 9/9 for $2.58, and Claude wrote those presets.
 - Cost: $22.07. Of that, $2.84 went on a Gin session whose judging hit the 5-hour limit. That side was run again.
 
+**What loading less saves.** `fastapi-endpoint-in-existing-service` was run on 2027-01-01 on the skill from before the
+endpoint split (commit `9602c56`) and on the current one, two runs each, always with the skill. Sizes are characters of skill text, counted
+from the full session logs; about 2.7 characters make a token:
+
+| | Before | Now | Change |
+|---|---|---|---|
+| The five files every run read | 93,042 | 65,936 | −29% |
+| All reference files read, per run | 124,140 and 118,261 | 97,109 and 65,936 | −33% on average |
+| Largest context, in tokens | 96,520 and 91,816 | 80,592 and 72,942 | −18% on average |
+| Cost | $1.00 and $0.95 | $0.88 and $0.77 | −15% on average |
+
+- The five files are `backend-fastapi.md`, `backend-architecture.md`, `backend-logging.md`, `backend-database.md` and
+  `security-web-api.md`. That row is the effect of the split: about 10,000 tokens per session, the same in both pairs of runs.
+- The other rows also include chance. Both earlier runs read `testing.md`, neither later one did, and the rule for when to read it
+  hadn't changed. One later run read `git-and-release.md` and `security-threat-model-and-tests.md` instead.
+- The results were equally good. Each of the four services passed 24 tests, `ruff` and strict `mypy`, run by hand. Graders 01–08 passed every time.
+- No run read the setup, logging-setup or flags file. Graders 06–08 check that.
+- It covers FastAPI only. Cost: $3.60 for the four runs.
+
 **Run them** (real model runs on your own account — they count against your
 plan's usage, or are billed per token on an API key; one pass of the original
 five cases with and without the skill was estimated at about $7, so expect
@@ -115,7 +136,7 @@ claude plugin eval . --allow-tools Write Edit Bash --runs 1 -j 2 --scaffold \
   --trust-plugin --no-publish --judge-model sonnet --max-cost-usd 15 --threshold 0
 ```
 
-- `--runs 1` — the default is 3 runs per case per arm (102 sessions for seventeen cases).
+- `--runs 1` — the default is 3 runs per case per arm (108 sessions for eighteen cases).
 - `--judge-model sonnet` — the default Haiku grader misjudged a correct commit message in the first run.
 - `--no-publish` — the HTML report otherwise uploads to claude.ai by default.
 - **Windows:** the runner refuses any shell grant without an OS sandbox, which Windows doesn't have here. Drop `Bash` from `--allow-tools` (`--allow-tools Write Edit`), and expect these shell-only graders to fail in both arms: `debugging-fix-needs-regression-test` 02 and 06, `fastapi-endpoint-follows-conventions` 09, and `gin-endpoint-follows-conventions` 10. Run from WSL, Linux or macOS to score them.
@@ -133,6 +154,9 @@ full answer there. Reference-file reads can't push the answer past the judge's c
 far less, which cuts most of the judge cost. `designs-product-analytics` works this way, and so do the
 graders about code in the FastAPI and Gin cases, where the prompt asks for a copy of the code in `answer.md`. `focus: trace`
 still suits graders about *what the agent did* (tools run, files touched).
+
+**Use a pattern instead of a judge** when the answer is a fact. `type: file_exists` checks a path, and `type: regex` searches a file or
+the trace (`match: not_contains` for something that mustn't be there). They cost nothing. `fastapi-endpoint-in-existing-service` uses only these.
 
 Add a case whenever a convention changes or a real mistake slips through:
 copy a folder, change the prompt, and write graders that a reviewer could
