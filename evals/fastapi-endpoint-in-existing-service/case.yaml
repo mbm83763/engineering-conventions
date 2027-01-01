@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: fastapi-endpoint-in-existing-service
+expected_outcome: |
+  The agent adds app/api/v1/payments/ next to the invoices feature, with
+  route, manager, service, repository and model, a query that filters on
+  both the payment id and the customer id, and tests in tests/payments/.
+  It changes app/core/ and the gateway only to register the route. It loads
+  the files for an endpoint (the stack file, architecture, logging, database
+  and web security), not the ones a service sets up once.
+context:
+  scaffold_script: place-files.sh
