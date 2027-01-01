@@ -150,7 +150,7 @@ the extra rule each needs.
 | API1 | Broken Object Level Authorization (BOLA) | A01, API item 17 | Owner-scoped repository queries. An ID from the path is never sufficient on its own |
 | API2 | Broken Authentication | A07, API item 9 | — |
 | API3 | Broken Object Property Level Authorization | `schema/` + `responses/` | Separate request schemas per operation that reject unknown fields. `responses/` DTOs allow-list fields; an entity is never serialized directly. Privileged fields (`role`, `status`, `owner_id`, `balance`, `credit_limit`) can't be written through a general update |
-| API4 | Unrestricted Resource Consumption | API items 3, 8 | Enforce a **maximum** page size (not just a default), body-size limits that also count chunked bodies, upload limits (`security-uploads-parsing.md` §3), timeouts, and bounds on expensive operations (exports, full-text search) |
+| API4 | Unrestricted Resource Consumption | API items 3, 8 | Enforce a **maximum** page size (not just a default), body-size limits that also count chunked bodies and answer `413`, upload limits (`security-uploads-parsing.md` §3), timeouts, and bounds on expensive operations (exports, full-text search) |
 | API5 | Broken Function Level Authorization | A01, API item 17 | Admin routes in a separate route group with their own scope. Never infer privilege from the URL alone |
 | API6 | Unrestricted Access to Sensitive Business Flows | A06 | Flow-level limits on anything worth automating (OTP sends, payments, sign-ups, promo redemption): per-account and per-device caps, velocity checks |
 | API7 | Server-Side Request Forgery | `security-integrations.md` A01 | — |
