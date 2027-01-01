@@ -181,7 +181,19 @@ With the skill, Claude used the house envelope and test folders; without it, nei
 
 The rule now requires `manager` in every feature, and `schema/` only when there is a body or query to validate. Run once more with the skill, the case scored **9 / 10**, for $3.88: Claude wrote `manager`, and only the grader that needs a shell failed. One of the two points gained comes from the grader, which no longer asks for `schema/` here; by that grader the earlier runs with the skill score 8 and 7.
 
-Two cases haven't been run yet: `react-menu-motion-follows-conventions` and `designs-smoke-and-contract-tests`.
+Three more cases were run the same day, with one run per arm:
+
+| Case                                    | With skill | Without |
+| --------------------------------------- | ---------- | ------- |
+| `designs-smoke-and-contract-tests`      | 9 / 9      | 3 / 9   |
+| `react-menu-motion-follows-conventions` | 8 / 9      | 6 / 9   |
+| `gin-endpoint-follows-conventions`      | 8 / 11 †   | 4 / 11  |
+
+Much of the gap is house convention rather than broken work. For example, without the skill Claude guarded against a renamed field with a hand-written contract test instead of a committed OpenAPI spec. One difference matters more: it gave a command to load-test the shared staging site, and with the skill it explained why not.
+
+The one point lost with the skill in the menu case is for animating the command palette, which the prompt asks for. Claude did it and said the house rule is not to. That grader now accepts this, and the Gin and FastAPI graders about code now judge a file that can't be cut off. These scores are from before those fixes.
+
+† Two of the three points lost are judge errors: the trace was cut off before the log calls and the other-owner test, and both are in the code. The third needs a shell. Run by hand afterwards, the service passed `go vet` and all its tests.
 
 ## Contributing a convention
 

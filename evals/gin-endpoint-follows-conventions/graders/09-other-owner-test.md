@@ -1,7 +1,9 @@
 ---
 type: llm
-focus: trace
+focus:
+  source: file
+  path: answer.md
 weight: 1
 ---
 
-There is a test asserting that another customer's invoice returns 404
+In the code in answer.md, there is a test asserting that another customer's invoice returns 404
