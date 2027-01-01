@@ -162,6 +162,8 @@ apiClient.interceptors.request.use((config) => {
 // One refresh for every request that got a 401: the API treats a second use of a refresh token as
 // theft and ends the session (security-passwords-sessions.md §2). refreshAccessToken() must not use apiClient, or
 // its own 401 would wait for itself. It resolves to false when the session is over, and rejects on a network error.
+// A cookie session has nothing to refresh: resolve to false. With MSAL it is acquireTokenSilent with forceRefresh.
+// The login call must not use apiClient either: its 401 means a wrong password, not an old token.
 let refreshing: Promise<boolean> | null = null;
 const refreshOnce = () => (refreshing ??= refreshAccessToken().finally(() => { refreshing = null; }));
 
@@ -170,9 +172,11 @@ apiClient.interceptors.response.use(
   async (error: AxiosError) => {
     const config = error.config as (InternalAxiosRequestConfig & { retried?: boolean }) | undefined;
     if (error.response?.status === 401 && config && !config.retried) {
-      // A slow 401 can arrive after another request already refreshed: only refresh the token it was sent with.
-      const stale = config.headers.Authorization === `Bearer ${getAuthToken()}`;
-      if (!stale || (await refreshOnce().catch(() => Promise.reject(toApiError(error))))) {
+      // A slow 401 can arrive after another request already refreshed: then only retry, with the newer token.
+      // No token in memory isn't a newer one: after a reload, the refresh cookie still has to get it.
+      const token = getAuthToken();
+      const alreadyRefreshed = token !== null && config.headers.Authorization !== `Bearer ${token}`;
+      if (alreadyRefreshed || (await refreshOnce().catch(() => Promise.reject(toApiError(error))))) {
         config.retried = true;         // a second 401 is an answer, not a stale token
         return apiClient(config);      // the request interceptor adds the new token
       }
@@ -214,6 +218,7 @@ export const queryClient = new QueryClient({
 - A second axios instance created ad-hoc instead of importing the shared `apiClient`
 - Auth header attached manually per-call instead of via the request interceptor
 - A 401 handler that refreshes once per failed request, never retries, or can retry forever
+- A 401 handler that does nothing when no token is in memory (after a reload, or with a cookie session)
 - An error type that drops the envelope's `code`, `details` or request ID, or the envelope unwrapped in feature code
 - `apiClient` response bypassing schema validation (`res.data as Order[]` casts)
 - Missing cache invalidation on mutation `onSuccess`

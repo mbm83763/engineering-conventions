@@ -160,7 +160,10 @@ async def get_order(
 # repository.py
 async def get_owned(self, order_id: UUID, owner_id: UUID) -> Order | None:
     stmt = select(Order).where(Order.id == order_id, Order.owner_id == owner_id)
-    return (await self.session.execute(stmt)).scalar_one_or_none()
+    order = (await self.session.execute(stmt)).scalar_one_or_none()
+    if order is not None:
+        self.session.expunge(order)  # reads are detached (backend-architecture.md → repository)
+    return order
 
 # manager.py — None means "not found", whether it doesn't exist or isn't yours
 order = await self.repo.get_owned(order_id, owner_id=caller.id)
@@ -245,11 +248,29 @@ class OrderUpdate(BaseModel):
     notes: str | None = Field(default=None, max_length=500)
     # no status, owner_id, total — those change only through their own flows
 
-# unsafe
+# unsafe — copies whatever the schema lets through; and the row is detached, so nothing is saved
 for k, v in body.model_dump().items():
     setattr(order, k, v)
-# safe
-order.apply_update(body)  # explicit field-by-field mapping
+
+# safe — a typed patch, written by one owner-scoped UPDATE
+class OrderPatch(TypedDict, total=False):  # the only columns this path can write
+    shipping_address: AddressData | None   # a TypedDict: the shape of the JSON column
+    notes: str | None
+
+# service.py
+async def update(self, order_id: UUID, body: OrderUpdate, caller: Identity) -> Order:
+    patch = cast(OrderPatch, body.model_dump(exclude_unset=True))  # a field the caller left out isn't reset to null
+    if patch:  # {} is a valid body, but an UPDATE with no columns is a SQL error
+        await self.repo.update_owned(order_id, caller.id, patch)
+    order = await self.repo.get_owned(order_id, owner_id=caller.id)
+    if order is None:
+        raise OrderNotFound(order_id)
+    return order
+
+# repository.py
+async def update_owned(self, order_id: UUID, owner_id: UUID, patch: OrderPatch) -> None:
+    stmt = update(Order).where(Order.id == order_id, Order.owner_id == owner_id).values(**patch)
+    await self.session.execute(stmt)
 ```
 
 ### API4 Bounded collections and bodies
@@ -314,6 +335,7 @@ class BodyLimitMiddleware:
 ## Flags
 
 - SQLAlchemy: plain `DateTime` on SQL Server, or a naive datetime crossing the repository; legacy `Column()`/`session.query()` in new code; `Enum(...)` without `values_callable`.
+- A field assigned on a row that a repository read returned (`order.notes = …`, `setattr`): the row is detached, so the change is lost without an error
 - `@app.middleware("http")` or `BaseHTTPMiddleware`; a header middleware that isn't outermost, so a 413, 429 or 500 written by another middleware goes out without its headers
 - No handler for Starlette's `HTTPException`: a 404, a 405 and every `raise HTTPException` answer `{"detail": …}` instead of the envelope
 - An engine without `hide_parameters=True`; a database error logged with its message
